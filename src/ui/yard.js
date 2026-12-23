@@ -12,7 +12,7 @@ export class Yard {
     if (dance) this.w.players.forEach((p, i) => { const k = dance.includes(i), n = this.w.players.length; p.spawnAt(V((i - (n - 1) / 2) * 1.7, 0.05, k ? 3.4 : 2), 0); p.dz = k; }); else { this.place(); this.d.max = 400; }
     stage.free = (c, dt, s) => this.cam(c, dt, s);
   }
-  place() { this.p.spawnAt(HOME, Math.PI); this.d.spawnAt(DUM, 0); this.p.safe = this.d.safe = 0; this.d.hp = this.d.max; }
+  place() { const s = this.spec, near = s && !s.moves.length && s.acts[0] && s.acts[0].k === 'melee'; this.p.spawnAt(near ? V(DUM.x, HOME.y, DUM.z + 1.9) : HOME, Math.PI); this.d.spawnAt(DUM, 0); this.p.safe = this.d.safe = 0; this.d.hp = this.d.max; }
   set(spec) { const p = this.p, w = this.w; for (const e of w.effects) if (e.p === p) e.dead = true; w.later.length = 0; p.stopMove(); p.inst.length = 0; p.mount = null; p.beam = null; p.charging = null; p.toggled = {}; p.big = 0; p.superJump = 0; p.st = {}; p.specs = spec ? [spec] : []; p.cd = [0]; p.passT = [0.1]; p.prevAb = []; this.spec = spec; this.t = 0; this.fired = 0; this.end = 0; this.place(); }
   step(h) {
     const p = this.p, s = this.spec, I = p.in; this.t += h; if (this.dance) { for (const q of this.w.players) if (q.dz && (q.anim.n !== 'dance' || q.anim.t > q.anim.d - 0.05)) { q.play('dance', 3); if (this.stage.kit) for (let i = 0; i < 3; i++) this.stage.kit.pt.burst("party", { x: q.pos.x + Math.random() * 4 - 2, y: 4 + Math.random() * 2, z: q.pos.z + Math.random() * 2 }, 14, 3, 1.1, null, 1, 0.6, 1.6); } return; }

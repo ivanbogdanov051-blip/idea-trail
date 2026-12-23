@@ -160,7 +160,7 @@ throw 7 daggers in a fan
 spinning sword whirlwind
 giant scissors cut
 sword that shoots a light crescent
-scythe that steals life in a wide slash
+giant scythe that steals life in a wide slash
 shadow blade backstab after a teleport
 rain of 20 swords from the sky
 two boomerang swords that return
@@ -1021,6 +1021,159 @@ dodgeball barrage
 elbow drop from the sky with a sound blast
 dumbbell rain
 surfboard on a sand wave`,
+  'Barrages': `
+hit barrage with a sound blast at the end
+punch barrage
+fire punch barrage
+ice punch barrage that freezes
+lightning punch barrage then ice kick
+shadow fist barrage that steals health
+kick barrage
+fire kick barrage
+wind kick barrage that launches people
+giant arrow barrage
+fire arrow barrage
+ice arrow barrage
+20 poison arrows barrage
+homing arrow barrage
+exploding arrow barrage
+sword barrage
+lightning katana flurry
+flaming sword flurry
+dagger flurry that causes bleeding
+poison dagger barrage
+claw flurry
+ice claw flurry
+spear barrage
+trident flurry with water
+giant hammer barrage
+boxing gloves barrage
+frying pan flurry
+candy cane flurry
+gate of babylon
+gate of babylon with fire
+missile barrage
+12 homing missiles barrage
+snowball barrage
+fireball barrage
+icicle barrage
+lightning bolt barrage
+shuriken barrage
+rock barrage
+star barrage that blinds
+pizza barrage
+gift barrage that explodes
+dash into a punch barrage
+teleport behind them then kick barrage
+leap with an arrow barrage
+dash into a fire sword flurry
+punch barrage then explosion
+kick barrage then lightning strike
+arrow barrage then a giant arrow
+hold to charge a punch barrage
+when hit strike back with a punch barrage`,
+  'Ground spikes': `
+ground spikes
+ice stalagmites around me
+rock spikes in a straight line
+lava spikes from the ground that burn
+crystal spikes around me
+metal spikes in a zigzag line
+shadow spike forest
+poison spikes under them
+thorns sprout from the ground and hold them
+candy spikes in a ring
+ice spike cage
+rock spike cage
+crystal spike cage
+lava spike cage
+ice spikes in a spiral
+earth spikes in a spiral
+metal spikes in four directions
+ice spikes in four directions
+lava spikes in a wide fan
+crystal spikes in a wide fan
+spikes under them that launch
+giant ice spikes under them
+giant earth spikes in a line
+bone spikes from the ground
+swords rise from the ground
+swords rise from the ground in a ring
+flaming swords rise from the ground
+spears burst out of the ground around me
+ice trident rises from the ground under them
+candy canes sprout from the ground
+christmas trees sprout from the ground
+cactus field sprouts from the ground
+fire pillars in a line
+pillars of fire around me
+lightning pillars in a zigzag line
+light pillars in four directions
+water geyser under them
+lava geyser under them
+geyser field
+shadow spikes in a ring that steal health
+slam the ground with metal spikes
+slam the ground with lava spikes in a wide fan
+leap then rock spikes around me
+dash then crystal spikes in a line
+teleport then shadow spikes around me
+hammer smash then earth spikes in a line
+ice sword slash then ice spikes in a line
+hold to charge giant ground spikes
+when hit ice spikes around me
+wind spikes from the ground that launch people`,
+  'Elemental combos': `
+fire and ice punch combo
+fire and ice beam
+fire and ice tornado
+fire and wind tornado
+water and lightning tidal wave
+lightning and wind explosion
+fire and ice arrow barrage
+elemental arrow barrage
+elemental punch barrage
+elemental sword flurry
+elemental explosion
+elemental beam
+elemental tornado
+elemental ground spikes
+elemental bolts
+frostfire sword slash
+frostfire kick barrage
+light and shadow sword flurry
+light and shadow beam
+earth and lava ground spikes
+ice and crystal spikes around me
+fire and lightning ground spikes in a zigzag line
+fire and shadow spike cage
+poison and nature spike forest
+ice and lightning spikes in four directions
+fire and lightning explosion
+ice and wind tornado
+poison and fire breath
+water and ice wave
+earth and wind tidal wave
+fire and ice meteors from the sky
+lightning and fire storm from the sky
+6 fire and ice orbs orbit around me
+8 fire, ice, lightning and wind orbs orbit around me
+dash with a fire and ice trail
+leap and shoot fire and ice bolts while I fly
+water punch then ice kick then fire uppercut
+ice punch then rock kick
+water wave then lightning strike
+ice breath then hammer smash
+fire breath then wind tornado
+poison cloud then fire explosion
+oil trap then fire arrow
+tidal wave then freezing explosion
+tornado then lightning strike
+ice spikes from the ground then fire explosion
+vines spikes from the ground then fire breath
+snow storm then lightning punch
+fire sword slash then ice sword slash then lightning explosion
+fire aura and lightning punch barrage always`,
 };
 export const IDEAS = Object.entries(SETS).map(([name, t]) => ({ name, list: t.trim().split('\n').map((x) => x.trim()) }));
 export const ALL_IDEAS = IDEAS.flatMap((s) => s.list);

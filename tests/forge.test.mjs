@@ -32,7 +32,7 @@ t('turn into a polar bear', (a, k) => k('ride')?.morph && k('ride').arch === 'qu
 t('summon 3 ice wolves', (a, k) => k('summon')?.n === 3 && k('summon').el === 'ice', 'wolves');
 t('orbit 6 flaming swords around me', (a, k) => k('orbit')?.n === 6 && k('orbit').el === 'fire' && k('orbit').arch === 'sword', 'orbiting swords');
 t('giant hammer smash shockwave', (a, k) => k('melee')?.arch === 'hammer' && k('melee').s > 2 && k('nova'), 'hammer + nova');
-t('ground slam with ice spikes wave', (a, k) => mv(a, 'slam') && k('wave'), 'slam wave');
+t('ground slam with ice spikes wave', (a, k) => mv(a, 'slam') && k('spikes'), 'slam wave');
 t('laser eyes beam', (a, k) => k('beam'), 'beam');
 t('whip that pulls and shocks', (a, k) => k('melee')?.arch === 'whip', 'whip');
 t('every 2 seconds drop a bomb', (a, k) => a.trigger === 'passive' && a.every === 2 && (k('strike') || k('proj')), 'timer');

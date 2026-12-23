@@ -8,6 +8,22 @@ import { Bot } from './bots.js';
 import { Nav } from './nav.js';
 
 export const MATS = { snow: { hp: 26, d: 0.5 }, ice: { hp: 40, d: 0.9 }, wood: { hp: 42, d: 0.6 }, plank: { hp: 38, d: 0.6 }, brick: { hp: 70, d: 1.6 }, stone: { hp: 85, d: 2 }, metal: { hp: 130, d: 2.4 }, roof: { hp: 48, d: 0.8 }, plaster: { hp: 55, d: 1.1 }, candy: { hp: 45, d: 0.8 }, gold: { hp: 90, d: 3 }, glass: { hp: 14, d: 1 }, cloth: { hp: 20, d: 0.3 }, green: { hp: 30, d: 0.4 }, rock: { hp: 1e9, d: 3 } };
+// Hitting someone who already carries one element with another sets off a reaction.
+const FIRE = ['fire', 'lava', 'plasma'], COLD = ['ice', 'snow'], RX = [
+  { id: 'Shatter', has: 'freeze', by: ['phys', 'earth', 'metal', 'crystal', 'sound'], mul: 1.6, add: 6, clear: 'freeze', up: 3 },
+  { id: 'Melt', has: 'freeze', by: FIRE, mul: 1.7, add: 4, clear: 'freeze' },
+  { id: 'Steam burst', has: 'burn', by: ['water', ...COLD], mul: 1.4, add: 5, clear: 'burn', up: 5, st: 'blind' },
+  { id: 'Electrocuted', has: 'slip', by: ['lightning', 'plasma'], mul: 1.5, add: 5, clear: 'slip', st: 'stun' },
+  { id: 'Flash freeze', has: 'slip', by: COLD, mul: 1.2, add: 2, clear: 'slip', st: 'freeze' },
+  { id: 'Overload', has: 'burn', by: ['lightning'], mul: 1.4, add: 5, clear: 'burn', up: 7 },
+  { id: 'Firestorm', has: 'burn', by: ['wind'], mul: 1.5, add: 5, clear: 'burn', up: 6 },
+  { id: 'Toxic blast', has: 'poison', by: FIRE, mul: 1.6, add: 6, clear: 'poison', up: 6 },
+  { id: 'Wildfire', has: 'root', by: FIRE, mul: 1.5, add: 5, clear: 'root', st: 'burn' },
+  { id: 'Conduct', has: 'slow', by: ['lightning'], mul: 1.3, add: 3, clear: 'slow', st: 'stun' },
+  { id: 'Meltdown', has: 'weaken', by: FIRE, mul: 1.3, add: 4, clear: 'weaken' },
+  { id: 'Eclipse', has: 'blind', by: ['shadow'], mul: 1.4, add: 4, clear: 'blind', st: 'drain' },
+];
+export const react = (st, el) => RX.find((r) => st[r.has] && r.by.includes(el)) || null;
 export const nullFx = new Proxy({}, { get: () => () => null });
 const HOT = { burn: [3, 3.2], poison: [2.6, 4.5], bleed: [3, 3] };
 export const ST_TIME = { burn: 3.2, freeze: 1.5, stun: 0.9, slow: 3, poison: 4.5, bleed: 3, root: 1.5, blind: 2.4, confuse: 2.6, weaken: 4, shrink: 5, slip: 4 };
@@ -158,6 +174,7 @@ export class World {
     let d = ev.d, k = ev.k, s = [ev.s, ev.s2].filter(Boolean); if (!Number.isFinite(d)) return;
     if (p) { if (p.st.power) d *= 1.35; if (p.st.shrink) d *= 0.6; if (p.scale > 1.2) d *= 1.2; }
     if (q.st.weaken) d *= 1.3;
+    const rx = p && p !== q && d >= 1 && this.time > (q.rxT || 0) && react(q.st, ev.el); if (rx) { q.rxT = this.time + 0.9; d = d * rx.mul + rx.add; if (rx.up) k = [k[0] * 1.15, k[1] + rx.up, k[2] * 1.15]; if (rx.st) s.push(rx.st); }
     if (q.st.shield) { d *= 0.25; k = k.map((x) => x * 0.35); s = []; }
     if (q.scale > 1.2) k = k.map((x) => x * 0.6);
     if (this.mode && this.mode.dmgScale !== undefined) d *= this.mode.dmgScale;
@@ -167,7 +184,7 @@ export class World {
     { const m = Math.hypot(...k), f = 0.84 * Math.min(1, 17 / (m * 0.84 || 1)); k = k.map((x) => x * f * (this.mode && this.mode.kbScale || 1)); }
     q.hp = Math.max(0, q.hp - d); if (p && p !== q) { q.lastBy = p.id; q.lastAt = this.time; if (s.includes('drain') && p.hp > 0) p.hp = Math.min(p.max, p.hp + d * 0.45); }
     if (this.mode && this.mode.onHit) this.mode.onHit(q, p, d);
-    this.emit({ t: 'h', f: ev.f, to: q.id, hp: +q.hp.toFixed(1), d: +d.toFixed(1), k: k.map((x) => +x.toFixed(2)), s: s.filter((x) => ST_TIME[x]), el: ev.el, c: ev.c, fh: p ? +p.hp.toFixed(1) : 0 });
+    this.emit({ t: 'h', f: ev.f, to: q.id, hp: +q.hp.toFixed(1), d: +d.toFixed(1), k: k.map((x) => +x.toFixed(2)), s: s.filter((x) => ST_TIME[x]), el: ev.el, c: ev.c, fh: p ? +p.hp.toFixed(1) : 0, ...(rx ? { rx: rx.id, cl: rx.clear } : {}) });
     if (q.hp <= 0) this.ko(q, p);
   }
   ko(q, by, why = '') { // host only

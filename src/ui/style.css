@@ -74,7 +74,7 @@ button{cursor:pointer;border:0;background:none;touch-action:manipulation}
 .dot{position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:#fff;box-shadow:0 0 0 1.5px rgba(15,26,43,.7)}
 .hurt{position:absolute;inset:0;box-shadow:inset 0 0 90px 24px rgba(211,41,58,.85);opacity:0}
 .plate{position:absolute;left:0;top:0;color:#fff;font:700 16px/1 var(--c);text-align:center;text-shadow:0 1px 3px #000;white-space:nowrap;will-change:transform}.plate i{display:block;height:5px;width:62px;margin:3px auto 0;background:rgba(15,26,43,.7)}.plate u{display:block;height:100%;background:var(--c)}
-.dmg{position:absolute;left:0;top:0;font:400 23px/1 var(--h);color:#fff;text-shadow:0 2px 0 var(--ink),0 0 5px var(--ink);will-change:transform}.dmg.crit{color:var(--lamp);font-size:33px}.dmg.me{color:#ff8b95}.dmg.heal{color:#7dffb0;font-size:19px}
+.dmg{position:absolute;left:0;top:0;font:400 23px/1 var(--h);color:#fff;text-shadow:0 2px 0 var(--ink),0 0 5px var(--ink);will-change:transform}.dmg.crit{color:var(--lamp);font-size:33px}.dmg.me{color:#ff8b95}.dmg.rx{color:#ffd35c;font-size:27px;letter-spacing:.03em;white-space:nowrap}.dmg.heal{color:#7dffb0;font-size:19px}
 /* touch */
 #touch button,.pad{pointer-events:auto;touch-action:none}.look{position:absolute;inset:0;pointer-events:auto;touch-action:none}
 .stick{position:absolute;width:124px;height:124px;margin:-62px;border-radius:50%;background:rgba(255,255,255,.12);box-shadow:inset 0 0 0 3px rgba(255,255,255,.5);pointer-events:none}.stick i{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px;border-radius:50%;background:rgba(255,255,255,.85)}

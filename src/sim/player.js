@@ -34,6 +34,7 @@ export class Player {
     this.w.fx.hit(this, ev, from);
     if (ev.dot) return;
     this.flinch.set(ev.k[0], 0, ev.k[2]).multiplyScalar(0.12); this.hurtT = 0;
+    if (ev.rx) { delete this.st[ev.cl]; if (ev.cl === 'freeze') this.w.fx.thaw(this); this.w.fx.react(this, ev, from); }
     for (const s of ev.s) this.addStatus(s);
     const m = Math.hypot(ev.k[0], ev.k[1], ev.k[2]);
     if (this.controlled) {
