@@ -1,6 +1,7 @@
 // Attack Forge: turns a free-text idea into a playable ability spec (plain JSON, safe to send over the network).
 import { ITEMS } from './words-items.js';
 import { ACTIONS, STOP } from './words-actions.js';
+import { ALL_IDEAS } from './ideas.js';
 
 // Characters people name when they mean a power.
 const HEROES = [['mov', { m: 'fly' }, 'superman supergirl superhero ironman iron_man peter_pan astronaut'], ['mov', { m: 'dash' }, 'the_flash speedster sonic roadrunner'], ['wpn', { arch: 'hammer', a: 'smash', el: 'lightning' }, 'thor mjolnir'], ['act', { act: 'giant' }, 'hulk godzilla'], ['act', { act: 'spray', el: 'ice' }, 'elsa frozone ice_king'], ['act', { act: 'spray', el: 'fire' }, 'charizard'], ['act', { act: 'chain', el: 'lightning' }, 'pikachu zeus'], ['wpn', { arch: 'claws', a: 'claw' }, 'wolverine'], ['wpn', { arch: 'saber', a: 'slash' }, 'jedi sith darth_vader'], ['wpn', { arch: 'trident', a: 'thrust', el: 'water' }, 'poseidon aquaman'], ['act', { act: 'invis' }, 'ninja_vanish batman'], ['cre', { arch: 'snowman' }, 'frosty olaf']];
@@ -30,6 +31,8 @@ for (const [k, e] of LEX) {
   if (e.act === 'strike' && !e.arch) { if (k.startsWith('star')) { e.arch = 'star'; e.el = 'light'; } if (/lightning|thunder/.test(k)) e.el = 'lightning'; }
 }
 Object.assign(LEX.get('starfall'), { arch: 'star', el: 'light' }); Object.assign(LEX.get('hailstorm'), { arch: 'icicle', el: 'ice' }); LEX.get('thunderstorm').el = 'lightning';
+for (const k of ['stop_time', 'time_stop', 'timestop', 'freeze_time', 'slow_time', 'bullet_time']) LEX.get(k).el = 'time';
+LEX.get('curling_stone').el = 'ice';
 
 export const ELEMENTS = {
   phys: { name: 'Steel', col: 0xe8eef5, col2: 0x9fb4c8, st: 'knock', adj: '' },
@@ -62,6 +65,7 @@ const ST_EL = { burn: 'fire', freeze: 'ice', stun: 'lightning', poison: 'poison'
 export const ST_LABEL = { burn: 'burns', freeze: 'freezes', stun: 'stuns', slow: 'slows', poison: 'poisons', bleed: 'causes bleeding', knock: 'knocks back', launch: 'launches upward', root: 'holds in place', blind: 'blinds', drain: 'steals health', confuse: 'scrambles controls', weaken: 'weakens', shrink: 'shrinks', slip: 'makes slippery', pull: 'pulls in' };
 export const CAT_LABEL = { wpn: 'weapon', obj: 'object', veh: 'vehicle', cre: 'creature', mov: 'movement', atk: 'attack', act: 'power', el: 'element', st: 'effect', mod: 'modifier', trg: 'trigger', whn: 'timing', tgt: 'aim', siz: 'size', spd: 'speed', rng: 'range', bst: 'boost', cdr: 'cooldown', num: 'amount', col: 'colour', key: 'button', tim: 'time' };
 
+const MAT = { tree: 'nature', leaf: 'nature', log: 'nature', flower: 'nature', cactus: 'nature', crystal: 'crystal', rock: 'earth', icicle: 'ice', bone: null, spike: null, gear: null, star: 'light', candy: 'candy' }; // things that mostly say what something is made of
 const WEAK_EL = new Set(['spell', 'spells', 'magic', 'magical', 'power', 'energy', 'light', 'dark', 'bass', 'time', 'sound', 'enchanted', 'space', 'ground', 'glowing', 'shining', 'bright', 'steel', 'iron', 'metal', 'wood', 'wooden']);
 const GENERIC_ATK = new Set(['hit', 'attack', 'strike', 'melee', 'fight', 'combo', 'combo_attack', 'swing', 'beat', 'assault', 'flurry', 'cleaving', 'whack', 'smack', 'swat']);
 const RIDE = new Set(['drive', 'drives', 'driving', 'drove', 'ride', 'rides', 'riding', 'rode', 'mount', 'mounts', 'mounted', 'pilot', 'piloting', 'steer', 'steering', 'cruise', 'cruising', 'ridable']);
@@ -72,9 +76,10 @@ const AFFIX = new Set(['hold', 'holding', 'held']);
 function stems(w) {
   const o = [];
   const add = (x) => { if (x.length > 2) o.push(x); };
+  if (w.endsWith('ves')) { add(w.slice(0, -3) + 'fe'); add(w.slice(0, -3) + 'f'); }
   if (w.endsWith('ies')) add(w.slice(0, -3) + 'y');
-  if (w.endsWith('es')) add(w.slice(0, -2));
   if (w.endsWith('s')) add(w.slice(0, -1));
+  if (w.endsWith('es')) add(w.slice(0, -2));
   for (const suf of ['ing', 'ed', 'er', 'ers', 'y', 'ly', 'ish', 'like', 'ness']) {
     if (!w.endsWith(suf)) continue;
     const b = w.slice(0, -suf.length);
@@ -127,12 +132,13 @@ const KEYS = { space: 'Space', spacebar: 'Space', shift: 'ShiftLeft', ctrl: 'Con
 // Keys the base controls already use can't be rebound to an ability.
 const RESERVED = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'ShiftLeft', 'Tab', 'Enter']);
 
+const split = (text) => String(text).toLowerCase().slice(0, 240).replace(/[’`]/g, "'").replace(/([,.;!?:&+/()])/g, ' , ').replace(/[^a-z0-9ñ' ,-]/g, ' ').split(/\s+/).filter(Boolean);
 export function tokenize(text) {
-  const words = String(text).toLowerCase().slice(0, 240).replace(/[’`]/g, "'").replace(/([,.;!?:&+/()])/g, ' , ').replace(/[^a-z0-9ñ' ,-]/g, ' ').split(/\s+/).filter(Boolean);
-  const out = []; let clause = 0, neg = false;
-  const push = (e, w, x) => { if (neg) { neg = false; out.push({ c: 'neg', w, clause }); return; } out.push({ ...e, typed: w, clause, i: out.length, ...x }); };
+  const words = split(text);
+  const out = []; let clause = 0, neg = false, at = 0;
+  const push = (e, w, x) => { if (neg) { neg = false; out.push({ c: 'neg', w, clause }); return; } out.push({ ...e, typed: w, clause, i: out.length, at, to: at + w.split(' ').length - 1, before: words[at - 1], next: words[at + w.split(' ').length], ...x }); };
   for (let i = 0; i < words.length; i++) {
-    const w = words[i];
+    const w = words[i]; at = i;
     if (w === ',') { clause++; continue; }
     if (w === 'and' || w === 'also') { clause += 0.5; if (!(words[i + 1] === 'then')) continue; }
     // time and key patterns
@@ -163,15 +169,17 @@ export function tokenize(text) {
       const key = seg.join('_');
       if (LEX.has(key)) { hit = LEX.get(key); len = n; break; }
       const last = seg.at(-1);
-      for (const s of stems(last)) { const k2 = [...seg.slice(0, -1), s].join('_'); if (LEX.has(k2)) { hit = LEX.get(k2); len = n; break; } }
+      for (const s of LEX.has(last) ? stems(last).filter((z) => last === z + 's' || last === z + 'es') : stems(last)) { const k2 = [...seg.slice(0, -1), s].join('_'); if (LEX.has(k2)) { hit = LEX.get(k2); len = n; break; } }
       if (!hit && n === 2) for (const s of stems(seg[0])) { const k3 = s + '_' + seg[1]; if (LEX.has(k3)) { hit = LEX.get(k3); len = 2; break; } }
+      if (!hit && n > 2) for (const s of stems(seg[0])) { const k4 = [s, ...seg.slice(1)].join('_'); if (LEX.has(k4)) { hit = LEX.get(k4); len = n; break; } }
     }
     if (hit) { push(hit, words.slice(i, i + len).join(' ')); if (hit.c === 'whn') clause++; i += len - 1; continue; }
     if (NEG.has(w)) { neg = true; continue; }
     if (RIDE.has(w)) { push({ c: 'ride', w }, w); continue; }
+    if (w === 'leaves' && (/^(that|which|it|who|and)$/.test(words[i - 1] || '') && words[i + 1] && !LEX.get(words[i + 1])?.act || /^(a|an|the|behind|my|its)$/.test(words[i + 1] || ''))) continue; // the verb, not foliage
     if (STOP.has(w)) continue;
     if (AFFIX.has(w) && /^(a|an|the|my|two|\d+)$/.test(words[i + 1] || '') && !/button|key|attack/.test(words.slice(i + 1, i + 4).join(' '))) continue;
-    let r = lookupWord(w);
+    let r = lookupWord(w); if (w === 'bat' && /summon|cloud|swarm|vampire|cave|turn into|become|ride|wings|fruit/.test(text.toLowerCase()) && !/baseball|cricket/.test(text)) r = LEX.get('bats');
     if (!r && w.includes('-')) { const parts = w.split('-').map(lookupWord).filter(Boolean).flat(); if (parts.length) r = parts; }
     if (!r) { out.push({ c: 'unk', typed: w, clause }); continue; }
     if (Array.isArray(r)) r.forEach((e) => push(e, w)); else push(r, w);
@@ -218,10 +226,37 @@ export function forge(text) {
   }
   if (pendAny && heads.length) { const h = heads.at(-1); if (pend.el && !pend.elw && h.el === h.t.el && !(h.t.c === 'obj' && h.t.boom)) h.el = pend.el; attach(h, pend); } // "tornado of fire"
 
+  // What stands right next to what: "pizza bomb" is one thing, "ghost horse" is a horse, "rocks fly" is not about you.
+  const adj = (a, b) => a && b && b.t.at === a.t.to + 1, RAWREL = /^(that|which|who)$/, OTHERS = /^(them|enemy|enemies|people|everyone|players?|opponents?|foes?|someone|him|her)$/;
+  heads.forEach((h, k) => {
+    const nx = heads[k + 1], pv = heads[k - 1], noun = (z) => z && ['wpn', 'obj', 'cre', 'veh'].includes(z.c), THROWN = ['missile', 'bomb', 'firework', 'launcher', 'cannonball', 'boomerang', 'rocketride'];
+    if (h.eaten) return;
+    const give = (to, el = h.el || h.t.el || (h.t.arch in MAT ? MAT[h.t.arch] : undefined) || undefined) => { h.eaten = 1; if (to.el === undefined) to.el = el; for (const q of ['n', 's', 'col']) if (to[q] === undefined && h[q] !== undefined) to[q] = h[q]; };
+    // "a bomb that explodes", "traps that explode"
+    if (h.t.act === 'nova' && RAWREL.test(h.t.before || '') && pv && (pv.c === 'obj' || ['trap', 'clone', 'wall'].includes(pv.t.act)) && !has('ride') && !/shockwave|quake/.test(h.t.w)) { h.eaten = 1; pv.mods.boom = 1; return; }
+    if (noun(h) && nx && adj(h, nx)) {
+      if (h.c !== 'veh' && ['shield', 'trail', 'aura'].includes(nx.t.act) || h.c === 'cre' && ['beam', 'spray', 'wave', 'tornado'].includes(nx.t.act)) return give(nx, h.el || h.t.el || (h.t.arch === 'shark' ? 'water' : MAT[h.t.arch]) || undefined); // "cookie shield", "snail trail"
+      if (nx.t.arch === 'turret' && nx.c === 'cre' && h.c !== 'cre') return give(nx);
+      if (h.c === 'wpn' && nx.c === 'wpn' && !THROWN.includes(nx.t.arch) && h.t.arch !== nx.t.arch || h.c === 'cre' && nx.c === 'wpn' && ['slash', 'claw', 'whip', 'stab', 'chop', 'smash', 'thrust', 'overhead', 'whirl', 'punch'].includes(nx.t.a)) return give(nx); // "tongue whip", "demon claws"
+      if (h.c === 'obj' && nx.c === 'obj' && !THROWN.includes(nx.t.arch)) return give(nx); // "cotton candy cloud"
+    }
+    if (h.c === 'obj' && pv && pv.c === 'obj' && h.t.before === 'of') { h.eaten = 1; if (pv.el === undefined || pv.el === pv.t.el) pv.el = h.el || pv.el; if (h.t.boom) pv.mods.boom = 1; return; } // "bowl of soup"
+    if (h.c === 'mov' && ['fly', 'leap', 'dash', 'slide', 'roll'].includes(h.t.m)) {
+      if (h.t.typed === 'flying' && noun(nx) && adj(h, nx) || noun(pv) && adj(pv, h) && /s$/.test(pv.t.typed) && /^(fly|flying)$/.test(h.t.typed) || OTHERS.test(h.t.next || '') && h.t.m === 'fly' || RAWREL.test(h.t.before || '') && noun(pv) && !has('ride') && !['shoe', 'gauntlet', 'broomride', 'carpet', 'hammer'].includes(pv.t.arch)) { h.eaten = 1; if (h.t.m === 'fly' && h.t.typed === 'flying' && noun(nx)) nx.fly = 1; }
+      return;
+    }
+    if (h.c === 'cre' && nx && adj(h, nx) && (nx.c === 'cre' || nx.c === 'veh' && !THROWN.includes(nx.t.arch))) { h.eaten = 1; if (nx.el === undefined) nx.el = h.el || h.t.el; for (const q of ['n', 's', 'col', 'one']) if (nx[q] === undefined && h[q] !== undefined) nx[q] = h[q]; return; }
+    if (h.c === 'obj' && nx && adj(h, nx) && nx.c === 'wpn' && !THROWN.includes(nx.t.arch) && ['slash', 'overhead', 'stab', 'chop', 'smash', 'whirl', 'thrust', 'whip', 'grind'].includes(nx.t.a)) { // "bamboo sword" is a green sword, "sausage nunchucks" are sausages
+      const M = MAT, glass = h.t.w === 'glass';
+      h.eaten = 1; if (glass || h.t.arch in M) { if (nx.el === undefined) nx.el = h.el || (glass ? 'crystal' : M[h.t.arch]) || undefined; } else { nx.look = h.t.arch; nx.lookw = h.t.w + ' ' + nx.t.w; if (nx.el === undefined) nx.el = h.el || h.t.el; } for (const q of ['n', 's', 'col', 'one']) if (nx[q] === undefined && h[q] !== undefined) nx[q] = h[q];
+    }
+  });
+  for (let k = heads.length - 1; k >= 0; k--) if (heads[k].eaten) heads.splice(k, 1);
+
   // 2. ability-wide properties
   const elTok = T.filter((t) => t.c === 'el');
   const stTok = T.filter((t) => t.c === 'st');
-  let el = (elTok.find((t) => !WEAK_EL.has(t.w)) || {}).el || heads.map((h) => h.t.el).find(Boolean) || (elTok[0] || {}).el || (stTok.map((t) => ST_EL[t.st]).find(Boolean)) || null;
+  let el = (elTok.find((t) => !WEAK_EL.has(t.w)) || {}).el || heads.map((h) => h.t.el).find(Boolean) || (elTok[0] || {}).el || (stTok.map((t) => t.el || ST_EL[t.st]).find(Boolean)) || null;
   const st = stTok.length ? stTok.at(-1).st : null;
   const st2 = stTok.length > 1 ? stTok[0].st : null;
   const colT = find('col'); const col = colT ? colT.hex : null;
@@ -237,13 +272,13 @@ export function forge(text) {
   const during = has('whn', (t) => t.wh === 'during');
   const nounHeads = heads.filter((h) => ['wpn', 'obj', 'veh', 'cre'].includes(h.c));
   let verbs = heads.filter((h) => h.c === 'atk' || h.c === 'act');
-  const moves = []; let spinHint = false;
+  const moves = [], high = /\b(high|higher|super|mega|giant|big|huge|rocket|sky|skyward|upwards?|moon|soar|launch|catapult)/i.test(text); let spinHint = false;
   for (const h of heads.filter((x) => x.c === 'mov')) {
     if (h.t.m === 'spin' && (nounHeads.some((n) => n.c === 'wpn') || verbs.some((v) => v.c === 'atk'))) { spinHint = true; continue; }
     if (h.t.m === 'fly' && moves.length && (h.when === 'during' || during)) { moves[0].hang = 1; continue; }
     if (moves.some((m) => m.m === h.t.m) || moves.length >= 2) continue;
     if (h.t.m === 'slide' && riding) continue;
-    moves.push({ m: h.t.m, pow: clamp((h.s && h.s > 1 ? 1.2 : 1) * (h.v || 1) ** 0.4 * (h.r || 1) ** 0.6 * boost, 0.7, 1.8), dir: has('tgt', (t) => t.g === 'back') ? -1 : 1 });
+    moves.push({ m: h.t.m, pow: clamp((h.s && h.s > 1 ? 1.2 : 1) * (h.v || 1) ** 0.4 * (h.r || 1) ** 0.6 * (h.t.m === 'leap' && high ? 1.35 : 1) * boost, 0.7, 1.8), dir: has('tgt', (t) => t.g === 'back' && (/^(backwards?|backstep|retreat|escape|run_away|flee|disengage)$/.test(t.w) || t.w === 'back' && (t.at === h.t.to + 1 || t.to === h.t.at - 1))) ? -1 : 1, ...(h.t.m === 'blink' && /behind\s+(them|him|her|someone|enem|people|my enem|the enem|an enem|foe|player|everyone)/i.test(text) ? { behind: 1 } : {}) });
   }
   if (during && moves.length === 2 && moves[1].m === 'fly') { moves.pop(); moves[0].hang = 1; }
 
@@ -252,13 +287,18 @@ export function forge(text) {
   const add = (k, h, x = {}) => {
     if (acts.length >= 5) return null;
     const a = { k, el: (h && h.elw && el ? el : h && h.el) || el || 'phys', n: h && h.n, s: (h && h.s) || (acts.length ? 1 : sizG), v: (h && h.v) || spdG, r: (h && h.r) || rngG, ...(h ? h.mods : {}), when: h && h.when, ...x };
+    if (h && h.look && k === 'melee') { a.arch = h.look; a.word = h.lookw; }
     if (h && h.t.arch && !a.arch) a.arch = h.t.arch;
+    if (h && h.fly) a.fly = 1;
+    if (h && a.n === undefined && ['strike', 'summon', 'clone', 'orbit'].includes(k) && single(h)) { a.n = 1; if (k === 'strike' && !h.s) a.s = Math.max(a.s, 1.5); }
     if (h && h.t.scale) a.scale = h.t.scale;
     if (h && h.t.color && !a.color) a.color = h.t.color;
     if (h && h.col != null) a.color = h.col; else if (col != null && !a.color) a.color = col;
     if (h && !a.word) a.word = h.t.w;
     acts.push(a); return a;
   };
+  // "drop a whale" is one whale; "rain whales" and "whale storm" are many
+  const many = /\b(rain\w*|storms?|shower|swarm|pack|army|horde|flock|bombard\w*|barrage|volley)\b/i.test(text), single = (h) => ['wpn', 'obj', 'cre', 'veh'].includes(h.c) && !many && (!/(s|men|mice|geese|fish|sheep)$/.test(h.t.typed) || /(us|ss)$/.test(h.t.typed));
   const used = new Set(), morphVerb = verbs.find((v) => v.t.act === 'giant' && MORPH.has(v.t.w));
   const verbFor = (n) => {
     let best = null, bd = 99;
@@ -267,7 +307,7 @@ export function forge(text) {
       if (['shield', 'heal', 'invis', 'power', 'dance', 'giant', 'grapple'].includes(v.t.act)) continue;
       if (used.has(v) && v.i > n.i) continue;
       if (v.i > n.i && ['throw', 'shoot', 'summon', 'strike', 'orbit', 'wall', 'trap'].includes(v.t.act) && nounHeads.some((m) => m.i > v.i && Math.abs(m.clause - v.clause) < 1 && !verbs.some((o) => o.i > v.i && o.i < m.i))) continue;
-      const d = Math.abs(v.i - n.i) + cd * 3 + (v.i > n.i ? 0.4 : 0) + (v.t.act === 'aura' || v.t.act === 'trail' ? 6 : 0);
+      const d = Math.abs(v.i - n.i) + cd * 3 + (v.i > n.i ? 0.4 : 0) + (v.t.act === 'aura' || v.t.act === 'trail' ? 6 : 0) + (v.i > n.i && !adj(n, v) ? 1.6 : 0);
       if (d < bd) { bd = d; best = v; }
     }
     return best;
@@ -275,12 +315,13 @@ export function forge(text) {
   const wantCharge = mod('charge');
   for (const n of nounHeads) {
     if (n.eaten) continue; const nx = heads[heads.indexOf(n) + 1]; // "shark missile", "chicken cannon"
-    if (n.c === 'cre' && !riding && nx && nx.i === n.i + 1 && nx.clause === n.clause && ['missile', 'bomb', 'launcher', 'cannonball', 'bullet', 'pistol', 'rifle', 'firework', 'minigun', 'shotgun'].includes(nx.t.arch)) { nx.eaten = 1; for (const k of ['el', 'n', 's', 'v', 'r']) if (n[k] === undefined && nx[k] !== undefined && !(k === 'el' && nx.el === nx.t.el)) n[k] = nx[k]; const w = verbFor(n); if (w && ['throw', 'shoot'].includes(w.t.act || w.t.a)) used.add(w); add('proj', n, { creature: 1, boom: ['missile', 'bomb', 'firework', 'launcher', 'cannonball'].includes(nx.t.arch) ? 1 : 0, homing: n.mods.homing || nx.mods.homing || (nx.t.arch === 'missile' ? 1 : 0), n: n.n || nx.n || (nx.t.arch === 'minigun' ? 8 : 1), pattern: nx.t.arch === 'minigun' ? 'burst' : undefined, held: ['launcher', 'pistol', 'rifle', 'minigun', 'shotgun'].includes(nx.t.arch) ? nx.t.arch : undefined, anim: 'shoot' }); continue; }
+    if ((n.c === 'cre' || n.c === 'obj') && !(riding && n.c === 'cre') && adj(n, nx) && (['missile', 'bomb', 'launcher', 'cannonball', 'bullet', 'pistol', 'rifle', 'firework', 'minigun', 'shotgun', 'crossbow', 'bow', 'boomerang', 'shuriken'].includes(nx.t.arch) || nx.t.arch === 'rocketride' && !riding && n.c === 'obj')) { nx.eaten = 1; for (const k of ['el', 'n', 's', 'v', 'r']) if (n[k] === undefined && nx[k] !== undefined && !(k === 'el' && nx.el === nx.t.el)) n[k] = nx[k]; const w = verbFor(n); if (w && ['throw', 'shoot', 'strike', 'orbit', 'trap'].includes(w.t.act || w.t.a)) used.add(w); const wk = w && ['strike', 'orbit', 'trap'].includes(w.t.act) ? w.t.act : 'proj'; if (wk !== 'proj' && w.n && !n.n) n.n = w.n; add(wk, n, { creature: n.c === 'cre' && wk === 'proj' ? 1 : 0, ret: nx.t.ret || undefined, word: n.t.w + ' ' + nx.t.w.replace('rocketride', 'rocket'), boom: ['missile', 'bomb', 'firework', 'launcher', 'cannonball', 'rocketride'].includes(nx.t.arch) ? 1 : 0, homing: n.mods.homing || nx.mods.homing || (nx.t.arch === 'missile' ? 1 : 0), n: n.n || nx.n || (wk !== 'proj' ? undefined : nx.t.arch === 'minigun' ? 8 : nx.t.arch === 'shotgun' ? 6 : 1), pattern: nx.t.arch === 'minigun' ? 'burst' : nx.t.arch === 'shotgun' ? 'spread' : undefined, held: ['launcher', 'pistol', 'rifle', 'minigun', 'shotgun', 'bow', 'crossbow'].includes(nx.t.arch) ? nx.t.arch : undefined, anim: 'shoot' }); continue; }
     let v = verbFor(n);
     const e = n.t, va = v && (v.t.act || v.t.a), isAct = v && v.c === 'act';
     if (v) { used.add(v); for (const k of ['el', 'n', 's', 'v', 'r']) if (n[k] === undefined && v[k] !== undefined) n[k] = v[k]; n.mods = { ...v.mods, ...n.mods }; if (!n.when) n.when = v.when; }
+    if (n.c === 'veh' && !riding && v && v.c === 'atk' && !['strike', 'attack', 'hit'].includes(v.t.w)) { add('melee', n, { style: va, arch: e.arch === 'broomride' ? 'broom' : e.arch, objw: 1 }); continue; } // swing a car
     if (n.c === 'veh' || (n.c === 'cre' && (riding || morphVerb)) || (n.c === 'obj' && riding)) {
-      if (n.c === 'cre' || n.c === 'obj' || !isAct || ['trail', 'aura', 'zone', 'beam', 'spray', 'nova', 'wave', 'shoot', 'orbit', 'summon'].includes(va) && (riding || va !== 'summon' && va !== 'shoot')) {
+      if (n.c === 'cre' || n.c === 'obj' || !isAct || ['trail', 'aura', 'zone', 'beam', 'spray', 'nova', 'wave', 'shoot', 'orbit', 'summon'].includes(va) && (riding || va !== 'summon' && va !== 'shoot') || riding || va === 'shoot' && v.i > n.i) {
         if (!acts.some((a) => a.k === 'ride')) { add('ride', n, { fly: e.fly, shoots: e.shoots, morph: morphVerb && n.c === 'cre' ? 1 : 0, cat: e.cat, horns: e.horns }); if (morphVerb) used.add(morphVerb); if (v && va !== 'aura') used.delete(v); continue; }
       }
       if (va === 'strike') { add('strike', n); continue; }
@@ -288,13 +329,19 @@ export function forge(text) {
       add('proj', n, { ram: 1, pierce: 1, s: (n.s || 1) }); continue;
     }
     if (n.c === 'cre') {
+      const gun = acts.at(-1); if (gun && gun.k === 'proj' && gun.held && va === 'shoot' && RAWREL.test(v.t.before || '')) { gun.arch = e.arch; gun.creature = 1; gun.word = e.w; continue; }
       if (isAct && (va === 'throw' || va === 'shoot')) { if (v.i < n.i || va === 'throw') { add('proj', n, { creature: 1 }); } else add('summon', n, { shoots: 1, fly: e.fly }); continue; }
       if (isAct && va === 'strike') { add('strike', n); continue; }
       if (isAct && va === 'orbit') { add('orbit', n); continue; }
+      if (n.mods.boom && !v) { add('proj', n, { creature: 1, n: n.n || (/s$/.test(e.typed || '') ? 3 : 1) }); continue; }
       const shoots = e.shoots || (isAct && ['beam', 'spray', 'chain'].includes(va));
+      const twin = acts.find((x) => x.k === 'summon' && x.arch === e.arch); if (twin) { if (shoots) twin.shoots = 1; continue; }
       add('summon', n, { shoots: shoots ? 1 : 0, fly: e.fly, cat: e.cat, horns: e.horns }); continue;
     }
     // weapons and objects
+    const crew = acts.at(-1); // "snowmen that throw snowballs": they throw, not you
+    if (crew && crew.k === 'summon' && (n.c === 'obj' || ['shoot', 'throw'].includes(e.a)) && (v ? ['throw', 'shoot'].includes(va) && v.i < n.i && RAWREL.test(v.t.before || '') || n.t.before === 'with' : n.t.before === 'with')) { crew.shoots = 1; crew.shot = e.shot || (n.c === 'obj' ? e.arch : undefined); if (n.el) crew.el = n.el; continue; }
+    if (crew && crew.k === 'proj' && crew.held && n.c === 'obj' && v && va === 'shoot' && RAWREL.test(v.t.before || '')) { if (n.t.arch !== 'crescent') crew.arch = e.arch; crew.word = e.w; if (n.el) crew.el = n.el; if (n.n) { crew.n = n.n; if (n.n <= 6 && crew.pattern === 'burst') crew.pattern = undefined; } if (e.boom || n.mods.boom) crew.boom = 1; if (n.mods.homing) crew.homing = 1; continue; } // "minigun that shoots coins"
     const def = e.a || 'throw', ranged = ['shoot', 'beam', 'spray', 'chain'].includes(def);
     const melee = (style, x) => add('melee', n, { style, ...x });
     const shootDefault = () => {
@@ -309,6 +356,7 @@ export function forge(text) {
     if (!v) {
       if (n.c === 'obj') { if (moves.some((m) => m.m === 'slam') && nounHeads.length === 1) add('melee', n, { style: 'overhead', objw: 1 }); else shootDefault(); }
       else if (ranged || def === 'cast' || def === 'throw') shootDefault();
+      else if (!moves.length && !spinHint && def !== 'punch' && def !== 'claw' && (n.mods.homing || n.n > 1)) add('proj', n, { anim: 'throw' }); // "3 homing spears" are thrown
       else melee(spinHint ? 'whirl' : def);
       continue;
     }
@@ -320,7 +368,8 @@ export function forge(text) {
     }
     switch (va) {
       case 'throw': case 'shoot':
-        if (n.c === 'wpn' && (ranged || def === 'cast')) shootDefault();
+        if (n.c === 'wpn' && def === 'cast' && va === 'throw' && !n.t.before?.startsWith('with')) add('proj', n, { anim: 'throw' });
+        else if (n.c === 'wpn' && (ranged || def === 'cast')) shootDefault();
         else if (n.c === 'wpn' && va === 'shoot' && v.i > n.i && !ranged && def !== 'throw') { melee(def); add('proj', v, { arch: 'crescent', el: n.el || el || 'arcane' }); }
         else shootDefault(); break;
       case 'strike': add('strike', n, { boom: e.boom || n.mods.boom }); break;
@@ -351,6 +400,8 @@ export function forge(text) {
     if (acts.some((x) => x.k === a) && !['nova'].includes(a)) continue;
     if (a === 'pull' && acts.some((x) => x.pull)) continue;
     if (a === 'aura' && (rideA || /touch|contact|near/.test(v.t.w))) { if (rideA) continue; if (moves.length || acts.length) continue; }
+    if (['throw', 'shoot', 'strike', 'summon'].includes(a)) { const nv = verbs[verbs.indexOf(v) + 1]; if (nv && nv.clause === v.clause && nv.i > v.i && !used.has(nv) && ['trap', 'tornado', 'wave', 'beam', 'spray', 'chain', 'nova', 'zone', 'clone', 'push', 'wall'].includes(nv.t.act)) { if (nv.n === undefined && v.n) nv.n = v.n; continue; } }
+    if (a === 'shield' && verbs.some((z) => z.t.act === 'throw' && Math.abs(z.i - v.i) < 2)) { verbs.filter((z) => z.t.act === 'throw').forEach((z) => used.add(z)); if (proj && proj.arch === 'orb') acts.splice(acts.indexOf(proj), 1); add('proj', v, { arch: 'shield', ret: 1, word: 'shield', anim: 'throw' }); continue; }
     if (a === 'throw' || a === 'shoot') { if (proj || acts.some((x) => ['beam', 'spray', 'chain'].includes(x.k))) continue; if (sum) { sum.shoots = 1; continue; } add('proj', v, { arch: v.mods.boom ? 'bomb' : 'orb' }); continue; }
     if (['beam', 'spray', 'chain'].includes(a) && sum) { sum.shoots = 1; continue; }
     if (a === 'nova' && proj && !v.when && !moves.some((m) => m.m === 'slam')) { proj.boom = 1; continue; }
@@ -370,13 +421,14 @@ export function forge(text) {
     add(a, v);
   }
   // 6. nothing concrete: build from the elements and effects alone
+  if (!acts.length && !moves.length && !el && !st && spdG > 1 && !heads.length) moves.push({ m: 'speed', pow: 1, dir: 1 });
   if (!acts.length && !moves.length) {
     if (st === 'pull') add('pull', null);
     else if (has('tgt', (t) => t.g === 'around') || trg === 'passive' && el) add(trg === 'passive' ? 'aura' : 'nova', null);
     else if (el || st || heads.length || has('num') || has('siz') || has('mod') || has('col')) add('proj', { t: { w: 'bolt' }, mods: (heads[0] || {}).mods || pend.mods || {}, n: (find('num') || {}).n, s: sizG }, { arch: 'orb', el: el || 'arcane' });
     else add('proj', { t: { w: 'bolt' }, mods: {} }, { arch: 'orb', el: 'arcane' });
   }
-  if (!acts.length && el && moves.length && moves[0].m !== 'speed') add('trail', null, { el });
+  if (!acts.length && el && moves.length) add('trail', null, { el });
   if (moves.some((m) => m.m === 'slam') && !acts.some((a) => a.k === 'nova')) add('nova', null, { when: 'after' });
   if (acts.some((a) => a.k === 'melee' && a.combo === 'uppercut')) { /* combo keeps its own style */ }
 
@@ -486,6 +538,7 @@ const POOL = {
   mv: ['dash', 'leap', 'backflip', 'teleport', 'roll', 'ground pound', 'slide'],
 };
 export function randomPrompt(r = Math.random, kind) {
+  if (!kind && r() < 0.5) return pick(ALL_IDEAS, r);
   const e = pick(POOL.el, r), k = kind || pick(['mel', 'mel', 'dashmel', 'obj', 'obj', 'rain', 'cre', 'mv', 'mvshoot', 'beam', 'charge', 'nova', 'ride', 'orbit', 'wave', 'misc'], r);
   switch (k) {
     case 'mel': return `${e} ${pick(POOL.mel, r)} ${pick(['slash', 'smash', 'spin', 'strike with knockback', 'uppercut'], r)}`;

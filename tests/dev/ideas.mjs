@@ -1,0 +1,4 @@
+// Prints what the forge builds for every idea, compactly. Usage: node tests/dev/ideas.mjs [from] [to]
+import { forge } from '../../src/forge/forge.js'; import { ALL_IDEAS } from '../../src/forge/ideas.js';
+const [a = 0, b = 1000] = process.argv.slice(2).map(Number);
+ALL_IDEAS.slice(a, b).forEach((t) => { const s = forge(t); console.log(t + ' > ' + [s.trigger === 'press' ? '' : s.trigger + (s.every || ''), ...s.moves.map((m) => m.m.toUpperCase() + (m.dir < 0 ? '-' : '')), ...s.acts.map((x) => x.k + ':' + [x.arch || x.held || x.style || '', x.el === 'phys' ? '' : x.el, x.n > 1 ? x.n : '', x.st && x.st !== 'knock' ? x.st : '', ...['homing', 'boom', 'ret', 'bounce', 'pull', 'morph', 'shoots', 'split', 'pierce'].filter((k) => x[k])].filter(Boolean).join('.') + (x.when === 'end' ? '@end' : ''))].filter(Boolean).join(' ')); });

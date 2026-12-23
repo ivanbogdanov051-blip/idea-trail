@@ -39,7 +39,7 @@ export class Player {
     if (this.controlled) {
       if (this.rag) this.rag.push({ x: ev.k[0] * 0.7, y: ev.k[1] * 0.7, z: ev.k[2] * 0.7 });
       else if (m > 9.5 && !this.st.freeze && this.hp > 0) this.knock({ x: ev.k[0], y: ev.k[1], z: ev.k[2] });
-      else if (m > 0.1) { this.vel.x += ev.k[0]; this.vel.z += ev.k[2]; this.vel.y = Math.max(this.vel.y, ev.k[1]); this.kbT = 0.22; if (ev.k[1] > 3) this.ground = false, this.jg = 0.15; }
+      else if (m > 0.1) { this.vel.x += ev.k[0]; this.vel.z += ev.k[2]; this.vel.y = Math.max(this.vel.y, ev.k[1]); this.kbT = 0.22; this.started = false; if (ev.k[1] > 3) this.ground = false, this.jg = 0.15; }
       this.trigger('hurt'); if (this.hp > 0 && this.hp < 35) this.trigger('low');
     }
   }
@@ -144,7 +144,7 @@ export class Player {
     switch (m.type) {
       case 'dash': case 'roll': case 'slide': { const k = m.type === 'slide' ? 1 - 0.55 * m.t / m.dur : m.type === 'roll' ? 1 : 1 - 0.35 * (m.t / m.dur) ** 2; this.vel.x = m.d.x * m.sp * k; this.vel.z = m.d.z * m.sp * k; if (m.type === 'dash') { this.vel.y = this.ground ? 0 : m.d.y * m.sp * k; m.lift = !this.ground || m.d.y > 0.3; grav = 0; } this.yaw = dampA(this.yaw, Math.atan2(m.d.x * m.dir, m.d.z * m.dir), 30, dt); if (m.t > 0.06 && Math.hypot(this.body.linvel().x, this.body.linvel().z) < 1.2) m.t = m.dur; break; }
       case 'leap': grav = m.hang ? (this.vel.y < 3 ? 0.22 : 0.8) : 1; m.lift = m.t < 0.15; break;
-      case 'fly': { const up = I.jump ? 5 : clamp(this.aimPitch, -0.7, 0.7) * 9 + (m.t < 0.5 ? 6 : 0); this.vel.y = damp(this.vel.y, up, 6, dt); const s = 12 * m.pow ** 0.5; this.vel.x = damp(this.vel.x, I.x * s, 4, dt); this.vel.z = damp(this.vel.z, I.z * s, 4, dt); m.lift = 1; grav = 0; break; }
+      case 'fly': { const up = I.jump ? 5 : clamp(this.aimPitch, -0.7, 0.7) * 9 + (m.t < 0.6 ? 9 : 0); this.vel.y = damp(this.vel.y, up, 6, dt); const s = 12 * m.pow ** 0.5; this.vel.x = damp(this.vel.x, I.x * s, 4, dt); this.vel.z = damp(this.vel.z, I.z * s, 4, dt); m.lift = 1; grav = 0; break; }
       case 'spin': this.vel.x *= 1; break;
       case 'slam': if (m.t > 0.3) { this.vel.y = -34; this.vel.x *= 0.9; this.vel.z *= 0.9; } else m.lift = 1; break;
       case 'grapple': { a.copy(m.to).sub(this.pos); a.y -= 0.8; const d = a.length(); if (d < 1.7 || m.t > 0.15 && this.body.linvel() && Math.hypot(this.body.linvel().x, this.body.linvel().y, this.body.linvel().z) < 1.5) { this.vel.y = Math.max(this.vel.y * 0.3, 8 * m.pow); m.t = m.dur; } else { this.vel.copy(a.multiplyScalar(m.sp / d)); m.lift = 1; grav = 0; } break; }

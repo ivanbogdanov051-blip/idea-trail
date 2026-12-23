@@ -30,7 +30,7 @@ A gamepad also works.
 
 ## The attack forge
 
-It reads about 7,000 words and combines them: weapons, creatures, vehicles, elements, moves, sizes, counts and triggers.
+It reads about 7,000 words and combines them: weapons, creatures, vehicles, elements, moves, sizes, counts and triggers. The ability menu also has 1,000 ready-made ideas to search, filter by theme and tap to use (`src/forge/ideas.js`).
 
 - `dash with a fire trail`
 - `drive an ice car always and freeze people touching it`
@@ -50,7 +50,7 @@ Fight, Team fight, King of the hill, Race, Parkour, Rising tide, Keep the crown,
 ```
 npm install
 npm run build     # writes index.html
-npm test          # forge words, every map beatable, full bot matches
+npm test          # forge words, all 1,000 ideas, leap heights, every map beatable, full bot matches
 ```
 
 `tests/dev/` has tools that need Chrome: screenshots, frame timing, memory, and a real two-browser online test (`node tests/dev/online.mjs duo 2`).

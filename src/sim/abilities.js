@@ -56,6 +56,12 @@ function send(w, p, q, k, x) {
   const attached = ['orbit', 'aura', 'trail', 'ride', 'power', 'giant', 'invis', 'shield', 'heal'].includes(a.k); if (attached) q.fx.push(id);
   w.emit({ t: 'act', p: p.id, id, s: q.slot, a: k, o: arr(A.o), d: arr(A.d), m: arr(A.m), g: A.tg ? A.tg.id : -1, c: +q.c.toFixed(2), sd: (w.rand() * 1e9) | 0, l: q.steady ? 1 : 0, ...x });
 }
+/** A safe spot at the nearest rival's back, turning the caster to face them. */
+function behind(w, p) {
+  const T = w.enemies(p).filter((q) => q.pos.distanceTo(p.pos) < 18).sort((a, b) => a.pos.distanceToSquared(p.pos) - b.pos.distanceToSquared(p.pos))[0]; if (!T) return null;
+  const b = fwd(T.yaw).multiplyScalar(-1.7), c = { x: T.pos.x, y: T.pos.y + 0.9, z: T.pos.z }, to = T.pos.clone().add(b), g = groundAt(w, to.x, to.y + 1.2, to.z, 2.4); if (g === null || w.ray(c, b.clone().normalize(), 2, G.qStatic)) return null;
+  to.y = g + 0.03; p.yaw = p.aimYaw = T.yaw; p.aimPitch = 0; if (p.me && w.fx.turn) w.fx.turn(T.yaw); return to;
+}
 function startMove(w, p, q, k) {
   const m = q.s.moves[k]; if (!m) return; q.k = k; const [dur, sp] = MOVE[m.m], ch = 1 + (q.c || 0) * 0.45, pow = m.pow * ch, steady = q.steady;
   const d = fwd(p.aimYaw, p.ground ? Math.max(0, p.aimPitch * 0.7) : p.aimPitch); const il = Math.hypot(p.in.x, p.in.z); if (il > 0.3 && !['melee', 'ranged'].includes(q.s.style)) d.set(p.in.x / il, p.aimPitch > 0.5 ? 0.4 : 0, p.in.z / il); d.multiplyScalar(m.dir);
@@ -63,13 +69,15 @@ function startMove(w, p, q, k) {
     if (m.m === 'leap' || m.m === 'slam') p.superJump = 1.3; w.emit({ t: 'st', p: p.id, s: m.m === 'fly' || m.m === 'blink' ? 'float' : 'speed', d: 9999 }); return; }
   if (m.m === 'speed') { w.emit({ t: 'st', p: p.id, s: 'speed', d: 3 + 1.5 * pow }); w.emit({ t: 'mv', p: p.id, m: 'speed', d: 0.4 }); return moveEnd(w, p, q); }
   if (m.m === 'blink') {
-    const o = p.pos.clone(), L = sp * pow; d.normalize(); let far = L; const h = w.ray({ x: o.x, y: o.y + 0.9, z: o.z }, d, L + 0.5, G.qStatic); if (h) far = Math.max(0, h.d - 0.6);
-    const to = o.clone().addScaledVector(d, far); const g = groundAt(w, to.x, to.y + 1.2, to.z, 2.4); if (g !== null) to.y = Math.max(to.y, g + 0.03);
+    const o = p.pos.clone(), L = sp * pow; let to = m.behind ? behind(w, p) : null;
+    if (!to) { d.normalize(); let far = L; const h = w.ray({ x: o.x, y: o.y + 0.9, z: o.z }, d, L + 0.5, G.qStatic); if (h) far = Math.max(0, h.d - 0.6); to = o.clone().addScaledVector(d, far); const g = groundAt(w, to.x, to.y + 1.2, to.z, 2.4); if (g !== null) to.y = Math.max(to.y, g + 0.03); }
     p.pos.copy(to); p.vel.multiplyScalar(0.3); p.body.setTranslation({ x: to.x, y: to.y + 1.05, z: to.z }, true); p.started = false; w.emit({ t: 'mv', p: p.id, m: 'blink', d: 0.3, s: [arr(o), arr(to), q.s.el] }); w.wait(0.05, () => moveEnd(w, p, q)); return;
   }
   p.stopMove(); p.climb = null;
   p.mv = { type: m.m, t: 0, dur: m.m === 'dash' ? dur * pow ** 0.6 : m.m === 'fly' ? dur * pow : dur, sp: sp * (m.m === 'dash' ? pow ** 0.5 : 1), d: d.normalize(), dir: m.dir, pow, hang: m.hang, inst: q };
-  if (m.m === 'leap') { p.vel.y = 13.4 * pow ** 0.45; const f = 9 * pow ** 0.5, h = Math.hypot(d.x, d.z) || 1; p.vel.x = d.x / h * f; p.vel.z = d.z / h * f; p.ground = false; p.jg = 0.2; p.coy = 0; }
+  // Casting happens after this tick's speed went to physics. started = false stops the next tick from reading the old speed back.
+  if (['leap', 'fly', 'slam'].includes(m.m)) p.started = false;
+  if (m.m === 'leap') { p.vel.y = 15.8 * pow ** 0.6; const f = 9 * pow ** 0.5, h = Math.hypot(d.x, d.z) || 1; p.vel.x = d.x / h * f; p.vel.z = d.z / h * f; p.ground = false; p.jg = 0.2; p.coy = 0; }
   if (m.m === 'fly') { p.vel.y = Math.max(p.vel.y, 6); p.ground = false; p.jg = 0.25; }
   if (m.m === 'slam') { p.vel.set(p.vel.x * 0.4 + d.x * 4, p.ground ? 12 : 7, p.vel.z * 0.4 + d.z * 4); p.ground = false; p.jg = 0.25; }
   w.emit({ t: 'mv', p: p.id, m: m.m, d: m.m === 'leap' ? 0.9 : p.mv.dur > 3 ? 0.9 : +p.mv.dur.toFixed(2), s: q.s.el });
@@ -249,7 +257,7 @@ function units(w, p, a, x, kind, n, hp, life) {
       u.vel.x = damp(u.vel.x, D > 0.1 ? t1.x / D * sp : 0, 7, dt); u.vel.z = damp(u.vel.z, D > 0.1 ? t1.z / D * sp : 0, 7, dt); for (const o of list) if (o !== u && o.hp > 0) { const ox = u.pos.x - o.pos.x, oz = u.pos.z - o.pos.z, L = Math.hypot(ox, oz); if (L < 1.1 * sz && L > 0.01) { u.vel.x += ox / L * 14 * dt; u.vel.z += oz / L * 14 * dt; } }
       const f = sp && w.ray({ x: u.pos.x, y: u.pos.y + 0.5, z: u.pos.z }, t2.set(u.vel.x, 0, u.vel.z).normalize(), 0.7, G.qStatic); if (f && !a.fly) { u.vel.x = u.vel.z = 0; if (u.gr) { u.vel.y = 9; u.gr = 0; } } if (!f || a.fly) { u.pos.x += u.vel.x * dt; u.pos.z += u.vel.z * dt; } else { u.pos.x -= t2.x * 0.02; u.pos.z -= t2.z * 0.02; }
       const g = groundAt(w, u.pos.x, u.pos.y + 1, u.pos.z, 12); if (a.fly) u.pos.y = damp(u.pos.y, Math.max(G0.pos.y + (D < 2.4 ? 0.7 : 1.9), (g ?? -99) + 0.6), 4, dt); else { u.vel.y -= 24 * dt; u.pos.y += u.vel.y * dt; if (g !== null && u.pos.y <= g) { u.pos.y = g; u.vel.y = 0; u.gr = 1; } }
-      if (u.pos.y < w.map.killY) u.hp = 0; if (T && u.cd <= 0 && D < want + 0.6 && Math.abs(t1.y) < (a.shoots ? 9 : 2)) { u.cd = a.shoots ? 1.5 : 0.95; u.at = 0; if (this.own) { if (a.shoots) shot(w, p, x, u.pos.clone().setY(u.pos.y + 0.9 * sz), T, a, 'orb', a.dmg, 0.7); else strikeAt(w, p, T, a, 0, t1.setY(0).normalize().clone(), 1, { kb: 4 + sz }); } } } if (!any || p.hp <= 0) this.dead = true;
+      if (u.pos.y < w.map.killY) u.hp = 0; if (T && u.cd <= 0 && D < want + 0.6 && Math.abs(t1.y) < (a.shoots ? 9 : 2)) { u.cd = a.shoots ? 1.5 : 0.95; u.at = 0; if (this.own) { if (a.shoots) shot(w, p, x, u.pos.clone().setY(u.pos.y + 0.9 * sz), T, a, a.shot || 'orb', a.dmg, 0.7); else strikeAt(w, p, T, a, 0, t1.setY(0).normalize().clone(), 1, { kb: 4 + sz }); } } } if (!any || p.hp <= 0) this.dead = true;
   }, finish() { for (const u of list) if (u.hp > 0) { u.hp = 0; w.fx.unitDie(u, a); } } });
   for (let i = 0; i < n; i++) { const g = (i / n) * 6.283 + p.yaw + 0.6, P = p.pos.clone(); P.x += Math.sin(g) * 1.7; P.z += Math.cos(g) * 1.7; if (groundAt(w, P.x, P.y + 1.5, P.z, 5) === null) P.copy(p.pos); P.y += 0.4; const u = { minion: true, i, p, eff: E, pos: P, vel: V(kind === 'clone' ? Math.sin(g) * 6 : 0, 3, 0), yaw: p.yaw, hp, size: sz, cd: 0.7 + i * 0.2, at: 9, st: {} }; list.push(u); w.fx.unitBorn(u, a); }
 }
