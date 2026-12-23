@@ -1,0 +1,23 @@
+{
+  "name": "midnight-forge",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node tests/run-all.mjs"
+  },
+  "dependencies": {
+    "@dimforge/rapier3d-compat": "^0.21.0",
+    "peerjs": "^1.5.5",
+    "three": "^0.180.0"
+  },
+  "devDependencies": {
+    "@fontsource/barlow": "^5.3.1",
+    "@fontsource/barlow-condensed": "^5.3.1",
+    "@fontsource/bungee": "^5.3.1",
+    "esbuild": "^0.28.2",
+    "peer": "^1.0.2",
+    "playwright-core": "^1.66.1"
+  }
+}

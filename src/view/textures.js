@@ -1,0 +1,47 @@
+// Every surface texture is generated here at load: colour, plus normal and roughness packed together.
+import * as THREE from 'three';
+import { rng, clamp } from '../sim/util.js';
+const perm = (() => { const r = rng(991), a = Array.from({ length: 256 }, (_, i) => i); for (let i = 255; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return Uint8Array.from([...a, ...a]); })();
+const h2 = (x, y, p) => perm[perm[((x % p) + p) % p & 255] + (((y % p) + p) % p & 255)] / 255;
+function vn(x, y, p) { const xi = Math.floor(x), yi = Math.floor(y); let fx = x - xi, fy = y - yi; fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy); const a = h2(xi, yi, p), b = h2(xi + 1, yi, p), c = h2(xi, yi + 1, p), d = h2(xi + 1, yi + 1, p); return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy; }
+const fbm = (u, v, p, o = 4) => { let s = 0, a = 0.5, n = 0; for (let i = 0; i < o; i++) { s += a * vn(u * p, v * p, p); n += a; a *= 0.5; p *= 2; } return s / n; };
+function cell(u, v, p) { const x = u * p, y = v * p, xi = Math.floor(x), yi = Math.floor(y); let a = 9, b = 9; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const cx = xi + i, cy = yi + j, dx = cx + h2(cx, cy, p) - x, dy = cy + h2(cx + 37, cy + 11, p) - y, d = Math.sqrt(dx * dx + dy * dy); if (d < a) { b = a; a = d; } else if (d < b) b = d; } return [a, b - a]; }
+const mix = (a, b, t) => a + (b - a) * t, m3 = (a, b, t) => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)], st = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
+// each returns [r,g,b (0-1 sRGB), height, roughness, extra]
+const K = {
+  snow: (u, v) => { const n = fbm(u, v, 5, 5), g = fbm(u, v, 40, 2); return [...m3([0.8, 0.86, 0.93], [0.97, 0.98, 1], st(0.25, 0.7, n * 0.75 + g * 0.25)), n * 0.75 + g * 0.16, 0.86 - g * 0.12, 1]; },
+  ice: (u, v) => { const n = fbm(u, v, 3, 5), [, e] = cell(u + n * 0.06, v + n * 0.05, 4), [, e2] = cell(u - n * 0.05, v, 11), c = 1 - st(0, 0.045, e), c2 = (1 - st(0, 0.05, e2)) * 0.5, f = st(0.45, 0.8, fbm(u, v, 9, 3)); const b = m3([0.3, 0.56, 0.74], [0.66, 0.86, 0.95], n); return [...m3(b, [0.94, 0.98, 1], clamp(c * 0.75 + c2 * 0.4 + f * 0.35, 0, 1)), 0.5 - c * 0.18 + n * 0.12, 0.09 + f * 0.28 + c * 0.25, clamp(c + c2, 0, 1)]; },
+  stone: (u, v) => { const ro = 4, y = v * ro, r = Math.floor(y), o = (r % 2) * 0.25 + h2(r, 5, 64) * 0.1, x = (u + o) * 3, cx = Math.floor(x), fx = x - cx, fy = y - r, n = fbm(u, v, 7, 5), ed = Math.min(fx * 1.33, (1 - fx) * 1.33, fy, 1 - fy) + (n - 0.5) * 0.06, m = st(0.03, 0.1, ed), t = h2(((cx % 3) + 3) % 3, r, 64); return [...m3([0.27, 0.27, 0.29], m3([0.44, 0.45, 0.49], [0.62, 0.6, 0.58], t * 0.6 + n * 0.5), m), m * 0.6 + n * 0.4, 0.86, 0]; },
+  brick: (u, v) => { const ro = 8, y = v * ro, r = Math.floor(y), x = u * 4 + (r % 2) * 0.5, cx = Math.floor(x), fx = x - cx, fy = y - r, n = fbm(u, v, 12, 4), ed = Math.min(fx * 2, (1 - fx) * 2, fy, 1 - fy), m = st(0.06, 0.14, ed + (n - 0.5) * 0.06), t = h2(((cx % 4) + 4) % 4, r, 64); return [...m3([0.62, 0.58, 0.53], m3([0.44, 0.17, 0.13], [0.66, 0.31, 0.21], t * 0.7 + n * 0.4), m), m * 0.7 + n * 0.25, 0.85, 0]; },
+  plank: (u, v) => { const b = 5, x = u * b, c = Math.floor(x), f = x - c, t = h2(c, 3, 64), g = fbm(u * 1, v * 0.12 + t, 40, 3), kn = cell(u, v + t * 0.3, 4)[0], ring = Math.sin((kn * 26 + g * 5)) * 0.5 + 0.5, gap = st(0.02, 0.07, Math.min(f, 1 - f)), e = (v + t) % 1, but = st(0.004, 0.014, Math.min(e, 1 - e)); const m = gap * but; return [...m3([0.13, 0.08, 0.05], m3([0.4, 0.26, 0.16], [0.68, 0.48, 0.31], clamp(g * 0.75 + t * 0.4 - (kn < 0.2 ? ring * 0.3 : 0), 0, 1)), m), m * 0.7 + g * 0.22, 0.74, 0]; },
+  wood: (u, v) => { const g = fbm(u, v * 0.15, 32, 4), n = fbm(u, v, 4, 3), w = Math.sin((u * 22 + n * 5) * 2) * 0.5 + 0.5; return [...m3([0.25, 0.15, 0.1], [0.55, 0.36, 0.22], g * 0.7 + w * 0.25), g * 0.6 + w * 0.2, 0.8, 0]; },
+  metal: (u, v) => { const g = fbm(u, v * 0.2, 48, 3), n = fbm(u, v, 5, 4), x = (u * 2) % 1, y = (v * 2) % 1, ed = st(0.012, 0.03, Math.min(x, 1 - x, y, 1 - y)), dx = Math.min(x, 1 - x) - 0.08, dy = Math.min(y, 1 - y) - 0.08, rv = 1 - st(0.02, 0.032, Math.hypot(dx, dy)); return [...m3([0.2, 0.22, 0.25], m3([0.5, 0.54, 0.6], [0.7, 0.73, 0.77], g), ed * 0.8 + 0.2), ed * 0.4 + rv * 0.35 + g * 0.06, 0.3 + n * 0.3, 0]; },
+  roof: (u, v) => { const ro = 7, y = v * ro, r = Math.floor(y), x = u * 7 + (r % 2) * 0.5, c = Math.floor(x), fx = x - c, fy = y - r, t = h2(((c % 7) + 7) % 7, r, 64), n = fbm(u, v, 16, 3), m = st(0.02, 0.08, Math.min(fx, 1 - fx)) * st(0, 0.09, fy); return [...m3([0.1, 0.1, 0.13], m3([0.26, 0.28, 0.35], [0.42, 0.42, 0.5], t * 0.7 + n * 0.3), m), m * (0.3 + (1 - fy) * 0.6) + n * 0.1, 0.8, 0]; },
+  plaster: (u, v) => { const n = fbm(u, v, 6, 5), c = cell(u + n * 0.1, v, 5)[1], k = 1 - st(0, 0.02, c); return [...m3([0.8, 0.7, 0.54], [0.95, 0.88, 0.74], n * (1 - k * 0.4)), n * 0.5 - k * 0.12, 0.9, 0]; },
+  candy: (u, v) => { const s = ((u + v) * 4) % 1, k = st(0.02, 0.05, s) * (1 - st(0.5, 0.53, s)), n = fbm(u, v, 8, 3); return [...m3([0.97, 0.95, 0.92], [0.83, 0.1, 0.14], k), 0.5 + k * 0.1 + n * 0.05, 0.2 + n * 0.12, 0]; },
+  gold: (u, v) => { const n = fbm(u, v, 10, 4), x = (u * 2) % 1, y = (v * 2) % 1, e = st(0.02, 0.06, Math.min(x, 1 - x, y, 1 - y)); return [...m3([0.55, 0.33, 0.08], [1, 0.78, 0.34], e * 0.75 + n * 0.25), e * 0.5 + n * 0.12, 0.24 + n * 0.22, 0]; },
+  cloth: (u, v) => { const w = (Math.sin(u * 402) * Math.sin(v * 402)) * 0.5 + 0.5, n = fbm(u, v, 6, 3), s = ((u * 3) % 1) < 0.5 ? 1 : 0.86; const c = (0.78 + w * 0.12 + n * 0.1) * s; return [c, c, c, w * 0.35 + n * 0.3, 0.92, 0]; },
+  rock: (u, v) => { const n = fbm(u, v, 5, 6), [a, e] = cell(u + n * 0.08, v + n * 0.08, 4); return [...m3([0.17, 0.2, 0.26], [0.42, 0.46, 0.53], n * 0.7 + a * 0.3), n * 0.7 + st(0, 0.15, e) * 0.35, 0.88, 0]; },
+};
+K.glass = K.ice; K.green = (u, v) => { const n = fbm(u, v, 24, 3), g = fbm(u, v * 0.3, 40, 2); return [...m3([0.03, 0.12, 0.09], [0.13, 0.33, 0.2], n * 0.6 + g * 0.4), n * 0.9, 0.9, 0]; };
+const cache = new Map();
+export function surface(kind, size = 256) {
+  const key = kind + size; if (cache.has(key)) return cache.get(key); const f = K[kind], n = size, H = new Float32Array(n * n), a = new Uint8Array(n * n * 4), b = new Uint8Array(n * n * 4);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const i = y * n + x, c = f(x / n, y / n); H[i] = c[3]; a[i * 4] = clamp(c[0], 0, 1) * 255; a[i * 4 + 1] = clamp(c[1], 0, 1) * 255; a[i * 4 + 2] = clamp(c[2], 0, 1) * 255; a[i * 4 + 3] = c[5] * 255; b[i * 4 + 3] = clamp(c[4], 0.03, 1) * 255; }
+  const s = n / 64; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const i = y * n + x, dx = (H[y * n + ((x + 1) % n)] - H[y * n + ((x + n - 1) % n)]) * s, dy = (H[((y + 1) % n) * n + x] - H[((y + n - 1) % n) * n + x]) * s, L = 1 / Math.hypot(dx, dy, 1); b[i * 4] = (-dx * L * 0.5 + 0.5) * 255; b[i * 4 + 1] = (-dy * L * 0.5 + 0.5) * 255; b[i * 4 + 2] = (L * 0.5 + 0.5) * 255; }
+  const mk = (d, cs) => { const t = new THREE.DataTexture(d, n, n, THREE.RGBAFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; if (cs) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t; };
+  const r = { map: mk(a, 1), nr: mk(b, 0) }; cache.set(key, r); return r;
+}
+/** Sprite sheet for particles: 4 × 2 cells. */
+export function atlas() {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 256; const g = c.getContext('2d'), at = (i, f) => { g.save(); g.translate((i % 4) * 128 + 64, Math.floor(i / 4) * 128 + 64); g.beginPath(); g.rect(-64, -64, 128, 128); g.clip(); f(); g.restore(); }, rad = (r, ...s) => { const q = g.createRadialGradient(0, 0, 0, 0, 0, r); s.forEach(([o, a]) => q.addColorStop(o, `rgba(255,255,255,${a})`)); g.fillStyle = q; g.fillRect(-64, -64, 128, 128); }, r = rng(5);
+  at(0, () => rad(60, [0, 1], [0.18, 0.75], [0.5, 0.18], [1, 0]));
+  at(1, () => { for (let i = 0; i < 26; i++) { const a = r() * 6.28, d = r() * 30, s = 14 + r() * 18; g.save(); g.translate(Math.cos(a) * d, Math.sin(a) * d); rad(s, [0, 0.24], [0.6, 0.13], [1, 0]); g.restore(); } });
+  at(2, () => { g.scale(1, 0.22); rad(60, [0, 1], [0.35, 0.9], [1, 0]); });
+  at(3, () => { g.strokeStyle = '#fff'; g.lineWidth = 5; g.lineCap = 'round'; for (let i = 0; i < 6; i++) { g.rotate(Math.PI / 3); g.beginPath(); g.moveTo(0, 0); g.lineTo(0, 46); g.moveTo(0, 26); g.lineTo(11, 38); g.moveTo(0, 26); g.lineTo(-11, 38); g.stroke(); } });
+  at(4, () => { for (let i = 0; i < 16; i++) { const t = i / 16; g.save(); g.translate(Math.sin(t * 7) * 7, 34 - t * 74); rad(30 * (1 - t * 0.75), [0, 0.5], [0.5, 0.25], [1, 0]); g.restore(); } });
+  at(5, () => { g.fillStyle = '#fff'; g.beginPath(); g.moveTo(-10, -50); g.lineTo(22, -14); g.lineTo(12, 48); g.lineTo(-26, 10); g.fill(); g.fillStyle = 'rgba(120,120,120,.6)'; g.beginPath(); g.moveTo(-10, -50); g.lineTo(12, 48); g.lineTo(-26, 10); g.fill(); });
+  at(6, () => { g.strokeStyle = '#fff'; g.lineWidth = 7; g.shadowColor = '#fff'; g.shadowBlur = 10; g.beginPath(); g.arc(0, 0, 44, 0, 7); g.stroke(); });
+  at(7, () => { g.scale(1, 1); g.globalCompositeOperation = 'lighter'; g.save(); g.scale(1, 0.09); rad(62, [0, 1], [1, 0]); g.restore(); g.save(); g.scale(0.09, 1); rad(62, [0, 1], [1, 0]); g.restore(); rad(20, [0, 1], [1, 0]); });
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.NoColorSpace; return t;
+}
