@@ -5,7 +5,8 @@ import { verify } from './sim/maps.js';
 import { Bot } from './sim/bots.js';
 import { forge, randomPrompt } from './forge/forge.js';
 import { V, rng, clamp } from './sim/util.js';
-const BOTS = ['Kesha', 'Lumi', 'Otso', 'Pavo', 'Sanna', 'Tuuli', 'Rauno', 'Vieno'], NEED = 3, SLOTS = 6; export const FORGE_T = 60;
+import { clash, fresh } from './colors.js';
+const BOTS = ['Kesha', 'Lumi', 'Otso', 'Pavo', 'Sanna', 'Tuuli', 'Rauno', 'Vieno'], NEED = 3, SLOTS = 6; export const FORGE_T = 120;
 const clean = (s) => String(s || '').replace(/[\u0000-\u001f<>]/g, ' ').slice(0, 160);
 export class Game {
   /** ui: roster, forge, ready, load, count, live, result, final, left, say */
@@ -13,9 +14,9 @@ export class Game {
   seat(name, look, x = {}) { return { name, look, bot: 0, wins: 0, specs: [], ready: false, conn: null, ...x }; }
   // ───── lobby ─────
   open(cap) { this.cap = cap; this.seats = [this.seat(this.me.name, this.me.look)]; this.roster(); }
-  join(c) { let i = this.seats.findIndex((s) => s.empty); const s = this.seat(this.unique(c.meta.name), c.meta.look, { conn: c }); if (this.seats.some((q) => q.look === s.look)) s.look = [0, 1, 2, 3, 4, 5].find((l) => !this.seats.some((q) => q.look === l)) ?? s.look; this.seats.push(s); this.roster(); if (this.seats.length >= this.cap) this.fullT = setTimeout(() => this.phase === 'lobby' && this.seats.length >= this.cap && this.begin(), 1800); }
+  join(c) { let i = this.seats.findIndex((s) => s.empty); const s = this.seat(this.unique(c.meta.name), c.meta.look, { conn: c }); const used = this.seats.map((q) => q.look); if (clash(s.look, used)) s.look = fresh(used); this.seats.push(s); this.roster(); if (this.seats.length >= this.cap) this.fullT = setTimeout(() => this.phase === 'lobby' && this.seats.length >= this.cap && this.begin(), 1800); }
   unique(n) { let k = clean(n).trim() || 'Player', i = 2; const b = k; while (this.seats.some((s) => s.name === k)) k = b.slice(0, 11) + ' ' + i++; return k; }
-  fill() { const used = new Set(this.seats.map((s) => s.name)); while (this.seats.length < this.cap) { const n = BOTS.filter((b) => !used.has(b))[Math.floor(Math.random() * (BOTS.length - used.size))] || 'Bot ' + this.seats.length; used.add(n); this.seats.push(this.seat(n, [0, 1, 2, 3, 4, 5].find((l) => !this.seats.some((q) => q.look === l)) ?? 0, { bot: 1, ready: true })); } }
+  fill() { const used = new Set(this.seats.map((s) => s.name)); while (this.seats.length < this.cap) { const n = BOTS.filter((b) => !used.has(b))[Math.floor(Math.random() * (BOTS.length - used.size))] || 'Bot ' + this.seats.length; used.add(n); this.seats.push(this.seat(n, fresh(this.seats.map((q) => q.look)), { bot: 1, ready: true })); } }
   view() { return this.seats.map((s) => ({ name: s.name, look: s.look, bot: s.bot, wins: s.wins, ready: s.ready })); }
   roster() { const v = this.view(); this.seats.forEach((s, i) => s.conn && this.net.tx(s.conn, { t: 'roster', v, i, cap: this.cap, ph: this.phase })); this.ui.roster(v, this.my, this.cap); }
   askFill() { if (this.host) { if (this.phase === 'lobby') { this.fill(); this.begin(); } } else this.net.send({ t: 'fill' }); }

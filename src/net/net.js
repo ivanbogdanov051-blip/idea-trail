@@ -1,6 +1,7 @@
 // Matchmaking without codes. Lobbies live at well-known PeerJS ids: the first player to arrive claims slot 0
 // and hosts; everyone after that finds them there. Once a match starts the slot is released for the next group.
 import { Peer } from 'peerjs';
+import { color } from '../colors.js';
 const PRE = 'midnightforge-v1-', SLOTS = 10; export const CAP = { quad: 4, duo: 2 };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const opts = {}; export const setPeerOptions = (o) => Object.assign(opts, o);
@@ -28,7 +29,7 @@ export class Net {
     this.ev.status('Opening a lobby'); return new Promise((res) => { const p = new Peer(this.id(n), opts); let done = 0; const fin = (r) => { if (!done) { done = 1; clearTimeout(t); if (r !== 'ok') p.destroy(); res(r); } }, t = setTimeout(() => fin('dead'), 12000);
       p.on('open', () => { if (done) return; this.hp = p; this.role = 'host'; this.slot = n; fin('ok'); this.ev.host(); this.probe = setInterval(() => this.lower(), 12000); });
       p.on('error', (e) => { if (e.type === 'unavailable-id') fin('taken'); else if (!done) fin('dead'); }); p.on('disconnected', () => { if (this.role === 'host') this.again(p); });
-      p.on('connection', (c) => { c.on('open', () => { if (this.closed || !this.open || this.conns.length >= CAP[this.kind] - 1) { try { c.send({ t: 'no' }); } catch {} setTimeout(() => c.close(), 700); return; } this.conns.push(c); c.meta = { name: String(c.metadata && c.metadata.name || 'Player').slice(0, 14), look: (+(c.metadata && c.metadata.look) || 0) % 6 }; c.send({ t: 'yes' }); this.wire(c); this.ev.join(c); }); c.on('data', (d) => this.conns.includes(c) && this.recv(c, d)); c.on('close', () => this.gone(c)); c.on('error', () => this.gone(c)); }); });
+      p.on('connection', (c) => { c.on('open', () => { if (this.closed || !this.open || this.conns.length >= CAP[this.kind] - 1) { try { c.send({ t: 'no' }); } catch {} setTimeout(() => c.close(), 700); return; } this.conns.push(c); c.meta = { name: String(c.metadata && c.metadata.name || 'Player').slice(0, 14), look: color(c.metadata && c.metadata.look) }; c.send({ t: 'yes' }); this.wire(c); this.ev.join(c); }); c.on('data', (d) => this.conns.includes(c) && this.recv(c, d)); c.on('close', () => this.gone(c)); c.on('error', () => this.gone(c)); }); });
   }
   /** Alone in a higher slot? Move down so lonely hosts meet each other. */
   async lower() { if (this.busy || this.role !== 'host' || !this.open || this.conns.length || !this.slot) return; this.busy = 1; const old = this.hp; try { for (let i = 0; i < this.slot; i++) { const r = await this.tryJoin(i); if (r === 'joined') { old.destroy(); break; } if (this.conns.length || !this.open) break; } } catch {} this.busy = 0; }

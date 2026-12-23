@@ -1,3 +1,4 @@
+import { color } from '../colors.js';
 import { V, Q, clamp, damp, dampA, wrap, fwd, rng } from './util.js';
 import { G } from './groups.js';
 import { Skeleton } from './skeleton.js';
@@ -9,7 +10,7 @@ import { JUMP_V, RUN } from './nav.js';
 const a = V(), b = V(), c = V(), DOWN = { x: 0, y: -1, z: 0 }, ID = { x: 0, y: 0, z: 0, w: 1 };
 export class Player {
   constructor(w, s, i) {
-    Object.assign(this, { w, id: i, name: s.name, look: s.look || i, team: s.team || 0, bot: !!s.bot, controlled: !!s.controlled, me: !!s.me, specs: s.specs || [], skill: s.skill ?? 0.6 });
+    Object.assign(this, { w, id: i, name: s.name, look: color(s.look ?? i), team: s.team || 0, bot: !!s.bot, controlled: !!s.controlled, me: !!s.me, specs: s.specs || [], skill: s.skill ?? 0.6 });
     this.pos = V(); this.vel = V(); this.yaw = 0; this.aimYaw = 0; this.aimPitch = 0; this.max = 100; this.hp = 100; this.scale = 1; this.kos = 0; this.score = 0; this.out = false;
     this.in = { x: 0, z: 0, jump: false, punch: false, ab: [] }; this.prevAb = []; this.st = {}; this.cd = this.specs.map(() => 0); this.passT = this.specs.map((_, k) => 1 + k * 0.4); this.on = this.specs.map(() => false);
     this.anim = { n: 'idle', t: 0, d: 1 }; this.flinch = V(); this.rand = rng(i * 7919 + w.seed); this.inst = []; this.buf = [];
@@ -20,7 +21,7 @@ export class Player {
     w.owner.set(this.col.handle, { player: this }); this.ball = new R.Ball(0.24);
   }
   get alive() { return this.hp > 0 && !this.out; }
-  eye(out = V()) { return out.copy(this.pos).setY(this.pos.y + 1.35 * this.scale); }
+  eye(out = V()) { return out.copy(this.pos).setY(this.pos.y + 1.5 * this.scale); }
   spawnAt(pos, yaw) {
     if (this.rag) { this.rag.free(); this.rag = null; }
     this.pos.copy(pos); this.vel.set(0, 0, 0); this.yaw = this.aimYaw = yaw; this.aimPitch = 0; this.hp = this.max; this.koed = false; this.out = false; this.st = {}; this.safe = 1.6; this.mv = null; this.charging = null; this.inst.length = 0; this.dot = 0; this.scale = 1; this.buf.length = 0; this.getup = 0;

@@ -1,6 +1,6 @@
 # Midnight Forge
 
-A 3D online party brawler for the browser. Everyone sees the next game, gets one minute to describe an ability in plain words, then plays it out on a breakable winter map. Each round adds one more ability. First to three round wins takes the match.
+A 3D online party brawler for the browser. Everyone sees the next game, gets two minutes to describe an ability in plain words, then plays it out on a breakable winter map. Each round adds one more ability. First to three round wins takes the match.
 
 ## Play
 
