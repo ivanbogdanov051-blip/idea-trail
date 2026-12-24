@@ -178,9 +178,10 @@ export class World {
     if (q.st.weaken) d *= 1.3;
     let bl = 0; if (q.blk && q.guard > 0) { // a raised guard stops what comes from the front
       const dx = p ? p.pos.x - q.pos.x : -k[0], dz = p ? p.pos.z - q.pos.z : -k[2], L = Math.hypot(dx, dz) || 1, f = (dx * Math.sin(q.aimYaw) + dz * Math.cos(q.aimYaw)) / L;
-      if (f > 0 || L < 0.7) {
-        if (q.blk.fresh && q.blk.t < 0.24) { bl = 2; d = 0; k = [0, 0, 0]; s = []; if (!q.blk.did) { q.blk.did = 1; q.guard = Math.min(100, q.guard + 15); if (p && p !== q && p.hp > 0 && L < 4.8 && !(p.safe > 0)) this.stagger(q, p, dx / L, dz / L); } }
-        else { q.guard -= 8 + d * 1.15; if (q.guard > 0) { bl = 1; d *= 0.18; k = k.map((x) => x * 0.3); s = s.filter((x) => !HARD.has(x) && x !== 'knock' && x !== 'launch' && x !== 'pull'); } else { bl = 3; q.guard = 0; d *= 0.6; s = ['stun']; q.immune = 0; } }
+      const M = q.mods; if (f > 0 || L < 0.7 || M.wide) {
+        if (M.parry && q.guard > 1) { if (!q.blk.did && p && p !== q && p.hp > 0 && L < 4.8 && !(p.safe > 0)) this.stagger(q, p, dx / L, dz / L); q.blk.did = 1; q.guard = Math.max(0, q.guard - (3 + d * 0.5) * (M.iron ? 0.25 : 1)); const back = d; bl = 2; d = 0; k = [0, 0, 0]; s = []; if (p && p !== q) this.reflect(q, p, back, ev.el); }
+        else if (q.blk.fresh && q.blk.t < 0.24) { bl = 2; d = 0; k = [0, 0, 0]; s = []; if (!q.blk.did) { q.blk.did = 1; q.guard = Math.min(100, q.guard + 15); if (p && p !== q && p.hp > 0 && L < 4.8 && !(p.safe > 0)) this.stagger(q, p, dx / L, dz / L); } }
+        else { q.guard -= (8 + d * 1.15) * (M.iron ? 0.25 : 1); if (q.guard > 0) { bl = 1; d *= 0.18; k = k.map((x) => x * 0.3); s = s.filter((x) => !HARD.has(x) && x !== 'knock' && x !== 'launch' && x !== 'pull'); } else { bl = 3; q.guard = 0; d *= 0.6; s = ['stun']; q.immune = 0; } }
       }
     }
     const rx = !bl && p && p !== q && d >= 1 && this.time > (q.rxT || 0) && react(q.st, ev.el); if (rx) { q.rxT = this.time + 0.9; d = d * rx.mul + rx.add; if (rx.up) k = [k[0] * 1.15, k[1] + rx.up, k[2] * 1.15]; if (rx.st) s.push(rx.st); }
@@ -195,6 +196,11 @@ export class World {
     if (this.mode && this.mode.onHit) this.mode.onHit(q, p, d, bl);
     this.emit({ t: 'h', f: ev.f, to: q.id, hp: +q.hp.toFixed(1), d: +d.toFixed(1), k: k.map((x) => +x.toFixed(2)), s: s.filter((x) => ST_TIME[x]), el: ev.el, c: ev.c, ...(ev.pc !== undefined ? { pc: ev.pc } : {}), fh: p ? +p.hp.toFixed(1) : 0, ...(bl ? { bl, gd: Math.round(q.guard) } : {}), ...(rx ? { rx: rx.id, cl: rx.clear } : {}) });
     if (q.hp <= 0) this.ko(q, p);
+  }
+  /** A mirror guard: whoever hit it takes the damage themselves. */
+  reflect(q, p, d, el) {
+    if (p.hp <= 0 || p.out || p.safe > 0 || !(d > 0)) return; d = Math.min(45, d * 0.9) * (p.st.shield ? 0.25 : 1) * (this.mode && this.mode.dmgScale !== undefined ? this.mode.dmgScale : 1); p.hp = Math.max(0, p.hp - d); p.lastBy = q.id; p.lastAt = this.time;
+    this.emit({ t: 'h', f: q.id, to: p.id, hp: +p.hp.toFixed(1), d: +d.toFixed(1), k: [0, 0, 0], s: [], el: el || 'phys', c: d > 12 ? 1 : 0, rf: 1, fh: +q.hp.toFixed(1) }); if (p.hp <= 0) this.ko(p, q);
   }
   /** Whoever swings into a perfect block is thrown off balance. */
   stagger(q, p, x, z) { const s = this.time > (p.immune || 0) ? ['stun'] : []; if (s.length) p.immune = this.time + ST_TIME.stun + 2.5; this.emit({ t: 'h', f: q.id, to: p.id, hp: +p.hp.toFixed(1), d: 0, k: [+(x * 7).toFixed(2), 2.5, +(z * 7).toFixed(2)], s, el: 'phys', c: 0, pa: 1, fh: +q.hp.toFixed(1) }); }
@@ -213,7 +219,7 @@ export class World {
       case 'brk': { const L = this.breakBlocks(ev.b, V(...ev.c), ev.f); if (L && this.mode && this.mode.onBreak && this.host) this.mode.onBreak(p, L); break; }
       case 'wh': for (const [id, i] of ev.w) { const q = this.walls.find((x) => x.id === id && x.i === i); if (q) { q.hp -= ev.d; if (q.hp > 0) this.fx.pieceHit(q); } } break;
       case 'hq': if (this.host) this.judge(ev); break;
-      case 'h': { const q = this.players[ev.to], f = this.players[ev.f]; if (!q) break; q.hp = ev.hp; if (f && ev.fh) f.hp = ev.fh; q.hit(ev, f); if (f && f.controlled && f !== q && ev.d > 0 && !ev.pa) f.trigger('onhit', q); break; }
+      case 'h': { const q = this.players[ev.to], f = this.players[ev.f]; if (!q) break; q.hp = ev.hp; if (f && ev.fh) f.hp = ev.fh; q.hit(ev, f); if (f && f.controlled && f !== q && ev.d > 0 && !ev.pa && !ev.rf) f.trigger('onhit', q); break; }
       case 'ko': { if (!p) break; p.hp = 0; p.koed = true; p.koT = this.time; p.drop({ x: 0, y: 3, z: 0 }); this.fx.ko(p, this.players[ev.by], ev.w); const k = this.players[ev.by]; if (k) { k.kos++; if (k.controlled) k.trigger('kill'); } break; }
       case 'rs': if (p) { const o = V(...ev.o); this.mend(o, 3); p.spawnAt(o, ev.y); } break;
       case 'act': if (p) runAct(this, p, ev); break;
@@ -224,6 +230,7 @@ export class World {
       case 'end': endEffect(this, ev); break;
       case 'mh': { const e = this.effects.find((x) => x.id === ev.e); if (e && e.units && e.units[ev.i]) { const u = e.units[ev.i]; u.hp -= ev.d; this.fx.hitSpark(u.pos, 'phys'); } break; }
       case 'st': if (p) p.addStatus(ev.s, ev.d); break;
+      case 'ctl': { const q = this.players[ev.q]; if (p && q && q.drv && q.drv.p === p) q.ctl = { x: clamp(+ev.x || 0, -1, 1), z: clamp(+ev.z || 0, -1, 1), j: ev.j ? 1 : 0 }; break; }
       case 'jp': if (p && !p.controlled) this.fx.jump(p); break;
       case 'md': if (this.mode && !this.host) this.mode.apply(ev.d); break;
       case 'ev': if (this.mode && this.mode.event) this.mode.event(ev); break;

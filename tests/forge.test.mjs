@@ -4,8 +4,8 @@ let fail = 0; const ok = (c, m) => { if (!c) { fail++; console.log('  FAIL', m);
 const show = process.argv.includes('-v');
 ok(WORD_COUNT >= 5000, 'at least 5000 words, have ' + WORD_COUNT);
 const valid = (s, t) => {
-  ok(s.acts.length + s.moves.length > 0, 'does something: ' + t);
-  ok(s.cd >= 0.9 && s.cd <= 14, 'sane cooldown: ' + t + ' ' + s.cd);
+  ok(s.acts.length + s.moves.length + (s.mods || []).length > 0, 'does something: ' + t);
+  ok((s.cd >= 0.9 && s.cd <= 14 || s.mods && !s.acts.length && !s.moves.length), 'sane cooldown: ' + t + ' ' + s.cd);
   for (const a of s.acts) { ok(ELEMENTS[a.el], 'known element: ' + t + ' ' + a.el); ok(Number.isFinite(a.dmg ?? 0) && a.n >= 1 && a.n <= 25, 'sane numbers: ' + t); }
   ok(!/undefined|NaN|null/.test(describe(s) + s.name), 'clean description: ' + t + ' → ' + describe(s));
 };

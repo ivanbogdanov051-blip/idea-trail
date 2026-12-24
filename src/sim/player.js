@@ -9,6 +9,7 @@ import { JUMP_V, RUN } from './nav.js';
 import { MOVES, POSES, TRACKS, stepPath } from './pack-acts.js';
 import { TRIPS, stepTrip, endTrip, perkSpeed, perkStep, perkJump, remember } from './travel.js';
 
+const NONE = {};
 const a = V(), b = V(), c = V(), DOWN = { x: 0, y: -1, z: 0 }, ID = { x: 0, y: 0, z: 0, w: 1 };
 export class Player {
   constructor(w, s, i) {
@@ -22,11 +23,15 @@ export class Player {
     this.col = w.phys.createCollider(R.ColliderDesc.capsule(0.35, 0.33).setMass(75).setFriction(0).setFrictionCombineRule(R.CoefficientCombineRule.Min).setRestitution(0).setCollisionGroups(G.player), this.body);
     w.owner.set(this.col.handle, { player: this }); this.ball = new R.Ball(0.24);
   }
+  /** Everything that changes how this player's hits and blocks work, from all abilities together. */
+  get mods() { if (this.w.mode && this.w.mode.noAbilities) return NONE; if (this.modK !== this.specs) { this.modK = this.specs; this.modV = {}; for (const s of this.specs) if (s && s.mods) for (const k of s.mods) this.modV[k] = 1; } return this.modV; }
+  /** The starting ability and the last n others, for modes that deal abilities out. */
+  kit(n) { const S = this.specs.filter((s) => s.starter), L = this.specs.filter((s) => !s.starter); return [...S, ...(n ? L.slice(-n) : [])]; }
   get alive() { return this.hp > 0 && !this.out; }
   eye(out = V()) { return out.copy(this.pos).setY(this.pos.y + 1.5 * this.scale); }
   spawnAt(pos, yaw) {
     if (this.rag) { this.rag.free(); this.rag = null; }
-    this.pos.copy(pos); this.vel.set(0, 0, 0); this.yaw = this.aimYaw = yaw; this.aimPitch = 0; this.hp = this.max; this.koed = false; this.out = false; this.st = {}; this.safe = 1.6; this.mv = null; this.charging = null; this.inst.length = 0; this.dot = 0; this.perk = null; this.hist = []; this.mark = null; this.gearM = null; this.run = 0; this.scale = 1; this.guard = 100; this.blk = null; this.lad = null; this.buf.length = 0; this.getup = 0;
+    this.pos.copy(pos); this.vel.set(0, 0, 0); this.yaw = this.aimYaw = yaw; this.aimPitch = 0; this.hp = this.max; this.koed = false; this.out = false; this.st = {}; this.safe = 1.6; this.mv = null; this.charging = null; this.inst.length = 0; this.dot = 0; this.perk = null; this.hist = []; this.mark = null; this.gearM = null; this.run = 0; this.scale = 1; this.guard = 100; this.blk = null; this.lad = null; this.buf.length = 0; this.getup = 0; this.held = this.drv = this.ctl = this.riding = null; this.pch = 0;
     this.body.setEnabled(true); this.col.setEnabled(true); this.body.setTranslation({ x: pos.x, y: pos.y + 1.05, z: pos.z }, true); if (this.controlled) this.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
     this.w.fx.spawn(this); this.started = false;
   }
@@ -64,7 +69,7 @@ export class Player {
     r.pose(); this.fromPose = this.skel.bones.map((x) => x.quaternion.clone()); this.fromHip = this.skel.bones[0].position.clone(); this.getup = 0.55;
     r.free(); this.rag = null; this.col.setEnabled(true); this.body.setTranslation({ x: this.pos.x, y: this.pos.y + 1.05, z: this.pos.z }, true); this.ground = false; this.safe = Math.max(this.safe, 0.35);
   }
-  stopMove() { if (this.mv) { const m = this.mv; this.mv = null; if (m.type === 'trip') endTrip(this, m); if (m.inst) endInstance(this.w, this, m.inst, true); } }
+  stopMove() { if (this.mv) { const m = this.mv; this.mv = null; if (m.type === 'trip') endTrip(this, m); if (m.stop) m.stop(); if (m.inst) endInstance(this.w, this, m.inst, true); } }
   trigger(ev, at) { if (!this.controlled || this.hp <= 0) return; this.specs.forEach((s, i) => { if (s.trigger === ev && this.cd[i] <= 0) castStart(this.w, this, i, true, at); }); }
   mvAnim(m, d, s) { if (m.startsWith('trip:')) { const T = TRIPS[m.slice(5)]; if (!T) return; this.tw = null; this.w.fx.move(this, 'trip', d, s); this.play('leap', 0.4); return; } if (m.startsWith('path:')) { const M = MOVES.get(m.slice(5)); if (!M) return; const q = POSES[M.pose], T = TRACKS[M.path]; this.tw = q ? { ax: q[0], n: q[1], t: 0, d: Math.max(0.3, d) } : null; this.w.fx.move(this, T[0][3] > 5 ? 'leap' : 'dash', d, s); this.play(T[0][3] > 5 ? 'leap' : M.pose === 'layout' ? 'fly' : 'dash', Math.max(0.35, d)); return; } this.tw = null; this.w.fx.move(this, m, d, s); this.play({ dash: 'dash', leap: 'leap', roll: 'roll', slam: 'slam', spin: 'spin', slide: 'slide', blink: 'cast', fly: 'fly', dance: 'dance', grapple: 'grapple', slamhit: 'land' }[m] || 'idle', d || 0.4); }
 
@@ -84,7 +89,8 @@ export class Player {
     this.control(dt);
   }
   control(dt) {
-    const w = this.w, I = this.in, t = this.body.translation(); this.pos.set(t.x, t.y - 1.05, t.z);
+    let I = this.in; if (this.drv) { const C = this.ctl || NONE; I = { x: C.x || 0, z: C.z || 0, jump: !!C.j, punch: false, block: false, ab: [] }; } else if (this.held) I = { x: 0, z: 0, jump: false, punch: false, block: false, ab: [] }; // someone else is steering
+    const w = this.w, t = this.body.translation(); this.pos.set(t.x, t.y - 1.05, t.z);
     const lv = this.body.linvel(); if (this.started) { // keep what collisions took away, ignore what the solver added
       this.vel.x = Math.abs(lv.x) < Math.abs(this.vel.x) || lv.x * this.vel.x < 0 ? lv.x : this.vel.x; this.vel.z = Math.abs(lv.z) < Math.abs(this.vel.z) || lv.z * this.vel.z < 0 ? lv.z : this.vel.z; if (!this.ground) this.vel.y = lv.y; }
     this.started = true;
@@ -103,7 +109,7 @@ export class Player {
     if (this.ground && on && on.mover) { w.moverVel(on.mover, a.set(this.pos.x, gy, this.pos.z), dt, plat); this.plat = this.plat || V(); this.plat.copy(plat); } else if (this.plat && !this.ground) { if (was) { this.vel.x += this.plat.x; this.vel.z += this.plat.z; } this.plat = null; }
     if (this.ground) { if (!was) { this.land(wasV); } this.coy = 0.11; this.air = 0; } else { this.coy -= dt; this.air += dt; }
     // speed
-    const ride = this.mount; let sp = RUN * (this.st.slow ? 0.55 : 1) * (this.st.speed ? 1.55 : 1) * (this.st.shrink ? 0.85 : 1) * (this.scale > 1.3 ? 1.12 : 1) * (ride ? ride.speed : 1) * (this.charging ? 0.75 : 1) * (this.blk ? 0.48 : 1);
+    const ride = this.mount; let sp = RUN * (this.st.slow ? 0.55 : 1) * (this.st.speed ? 1.55 : 1) * (this.st.shrink ? 0.85 : 1) * (this.scale > 1.3 ? 1.12 : 1) * (ride ? ride.speed : 1) * (this.drv ? 1.25 : 1) * (this.charging ? 0.75 : 1) * (this.blk ? 0.48 : 1);
     if (this.perk) sp *= perkSpeed(this, ix, iz, il, dt); remember(this, dt);
     if (this.w.mode && this.w.mode.speedOf) sp *= this.w.mode.speedOf(this);
     const h = Math.hypot(this.vel.x, this.vel.z); let acc = this.ground ? (slip ? 17 : ride ? 34 : 75) : ride ? 20 : 30; if (this.kbT > 0) acc *= 0.12;
@@ -134,8 +140,13 @@ export class Player {
     if (this.ground && plat.lengthSq() > 0) this.started = false;
     // facing and ability input
     const act = this.anim.t < this.anim.d && this.anim.face; if (act || this.charging || this.beam || this.blk) this.yaw = dampA(this.yaw, this.aimYaw, 22, dt); else if (il > 0.15) this.yaw = dampA(this.yaw, Math.atan2(ix, iz), ride ? 7 : 13, dt);
+    const M = this.mods; if (!M.charge || frozen || this.held || this.drv) { this.pch = 0; if (this.charging && this.charging.slot === 99) w.emit({ t: 'chg', p: this.id, s: -1 }); }
     if (!frozen) {
-      if (I.punch && this.pcd <= 0 && !this.mv && !this.beam) { this.pcd = this.combo === 2 ? 0.62 : 0.36; w.emit({ t: 'punch', p: this.id, c: this.combo, y: this.aimYaw }); this.combo = w.time - (this.lastP || 0) < 1.1 ? (this.combo + 1) % 3 : 1; this.lastP = w.time; }
+      let hit = I.punch && this.pcd <= 0 && !this.mv && !this.beam, h = 0; if (M.charge && !this.held) { // hold to charge it, tap for a normal one
+        const own = this.charging && this.charging.slot === 99; if (this.mv || this.beam || this.charging && !own) { this.pch = 0; hit = false; if (own) w.emit({ t: 'chg', p: this.id, s: -1 }); }
+        else if (I.punch && (this.pch > 0 || this.pcd <= 0)) { this.pch += dt; hit = false; if (this.pch > 0.2 && !own) w.emit({ t: 'chg', p: this.id, s: 99 }); } else if (this.pch > 0) { hit = true; h = this.pch < 0.2 ? 0 : clamp((this.pch - 0.1) / 1, 0.1, 1); this.pch = 0; if (own) w.emit({ t: 'chg', p: this.id, s: -1 }); }
+      }
+      if (hit) { this.pcd = (this.combo === 2 ? 0.62 : 0.36) * (M.rapid ? 0.62 : 1) * (M.heavy ? 1.3 : 1); w.emit({ t: 'punch', p: this.id, c: this.combo, y: this.aimYaw, ...(h ? { h: +h.toFixed(2) } : {}) }); this.combo = w.time - (this.lastP || 0) < 1.1 + h ? (this.combo + 1) % 3 : 1; this.lastP = w.time; }
       for (let i = 0; i < this.specs.length; i++) { const d = !!I.ab[i], q = !!this.prevAb[i]; if (d && !q) castStart(w, this, i); else if (!d && q) castEnd(w, this, i); this.prevAb[i] = d; }
       this.passives(dt);
     } else this.prevAb.length = 0;
@@ -154,7 +165,7 @@ export class Player {
   }
   passives(dt) {
     this.specs.forEach((s, i) => {
-      if (s.trigger !== 'passive' && !(s.trigger === 'toggle' && this.toggled && this.toggled[i])) return;
+      if (s.mods && !s.acts.length && !s.moves.length) return; if (s.trigger !== 'passive' && !(s.trigger === 'toggle' && this.toggled && this.toggled[i])) return;
       if (s.every) { if ((this.passT[i] -= dt) <= 0) { this.passT[i] = s.every; castStart(this.w, this, i, true); } } else if (!this.inst.some((x) => x.slot === i)) { if ((this.passT[i] -= dt) <= 0) { this.passT[i] = 0.5; castStart(this.w, this, i, true); } }
     });
   }
@@ -172,6 +183,7 @@ export class Player {
       case 'spin': this.vel.x *= 1; break;
       case 'slam': if (m.t > 0.3) { this.vel.y = -34; this.vel.x *= 0.9; this.vel.z *= 0.9; } else m.lift = 1; break;
       case 'grapple': { a.copy(m.to).sub(this.pos); a.y -= 0.8; const d = a.length(); if (d < 1.7 || m.t > 0.15 && this.body.linvel() && Math.hypot(this.body.linvel().x, this.body.linvel().y, this.body.linvel().z) < 1.5) { this.vel.y = Math.max(this.vel.y * 0.3, 8 * m.pow); m.t = m.dur; } else { this.vel.copy(a.multiplyScalar(m.sp / d)); m.lift = 1; grav = 0; } break; }
+      case 'feat': grav = m.step(this, m, dt); break;
       case 'path': grav = stepPath(this, m, dt, grav); break;
       case 'trip': grav = stepTrip(this, m, dt, grav); break;
       case 'dance': this.vel.x *= 0.9; this.vel.z *= 0.9; break;

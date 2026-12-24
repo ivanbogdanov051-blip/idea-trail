@@ -192,7 +192,7 @@ export const ACTIONS = [
 ];
 
 // Ordinary words the forge should skip instead of guessing at.
-export const STOP = new Set(('it whoever whomever forward forwards forms forming formed connects connect themselves itself successful successfully underneath_me extra also their_feet styled style coloured colored color colour version edition upon climbable climb climbing wherever safely ' +
+export const STOP = new Set(('races third hard harder nowhere it whoever whomever forward forwards forms forming formed connects connect themselves itself successful successfully underneath_me extra also their_feet styled style coloured colored color colour version edition upon climbable climb climbing wherever safely ' +
 'a an the and or of to in on it its is am are be been being was were i you your he she we they his their our this that these those with into onto from for by at if but so than there here ' +
 'do does doing did done have has having had can could will would should shall may might must not very really just also only even still already too much more most less least any some all each every other another such ' +
 'make makes making made create creates creating creation creates_a take takes taking took get gets getting got give gives giving gave go goes going went gone come comes coming put puts putting let lets want wants wanted need needs like likes when where what which who whom how why whenever wherever because ' +

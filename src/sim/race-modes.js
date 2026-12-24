@@ -60,7 +60,7 @@ export function raceRules(Mode, elim, base) {
       event(ev) { ev0.call(this, ev); if (ev.k === 'crk' && this.w.blocks[ev.b]) this.w.fx.crack(this.w.blocks[ev.b], 0.15, 1); },
     },
     mystery: {
-      ...base, rules: line('Travelled furthest'), init() { this.own = this.w.players.map((p) => p.specs.slice(-5)); this.q = []; if (this.w.host) this.w.players.forEach((p) => this.deal(p)); }, deal(p) { this.w.emit({ t: 'ev', k: 'trip', p: p.id, d: TRIPLIST[Math.floor(Math.random() * TRIPLIST.length)] }); },
+      ...base, rules: line('Travelled furthest'), init() { this.own = this.w.players.map((p) => p.kit(5)); this.q = []; if (this.w.host) this.w.players.forEach((p) => this.deal(p)); }, deal(p) { this.w.emit({ t: 'ev', k: 'trip', p: p.id, d: TRIPLIST[Math.floor(Math.random() * TRIPLIST.length)] }); },
       event(ev) { ev0.call(this, ev); if (ev.k === 'cp' && this.w.host && ev.i > 0 && ev.i < this.w.map.checks.length - 1) this.deal(this.w.players[ev.p]); if (ev.k === 'trip' && typeof ev.d === 'string' && this.w.players[ev.p]) this.q[ev.p] = ev.d.slice(0, 80); },
       always() { this.w.players.forEach((p, i) => { const t = this.q[i]; if (!t || p.mv || p.charging || p.controlled && p.hp <= 0) return; this.q[i] = null; const cd = p.cd.slice(), n = this.own[i].length, s = forge(t); p.setSpecs([...this.own[i], s]); for (let k = 0; k < n; k++) p.cd[k] = cd[k] || 0; this.w.fx.gave(p, s.name); }); },
     },

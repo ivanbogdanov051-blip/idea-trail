@@ -29,7 +29,7 @@ export const pickModes = (n, prev, r = Math.random) => { const ok = MODE_IDS.fil
 
 class Mode {
   constructor(id) { this.id = id; Object.assign(this, MODES[id]); this.limit = this.time; this.s = {}; this.over = null; this.ev = []; }
-  start(w) { this.w = w; const m = w.map; w.players.forEach((p, i) => { if (this.team) p.team = (i % 2) + 1; else p.team = 0; }); const cnt = {}; w.players.forEach((p, i) => { let s; if (this.team) { const l = m.spawns.filter((q) => q.team === p.team); s = l.length ? l[(cnt[p.team] = (cnt[p.team] ?? -1) + 1) % l.length] : m.spawns[i % m.spawns.length]; } else s = m.spawns[i % m.spawns.length]; p.home = s; p.spawnAt(V(s.x, s.y, s.z), s.yaw); p.lives = 1; p.score = 0; p.cp = 0; p.prog = 0; if (this.bonus) p.setSpecs([...p.specs.slice(-5), forge(this.bonus)]); }); this.init(); }
+  start(w) { this.w = w; const m = w.map; w.players.forEach((p, i) => { if (this.team) p.team = (i % 2) + 1; else p.team = 0; }); const cnt = {}; w.players.forEach((p, i) => { let s; if (this.team) { const l = m.spawns.filter((q) => q.team === p.team); s = l.length ? l[(cnt[p.team] = (cnt[p.team] ?? -1) + 1) % l.length] : m.spawns[i % m.spawns.length]; } else s = m.spawns[i % m.spawns.length]; p.home = s; p.spawnAt(V(s.x, s.y, s.z), s.yaw); p.lives = 1; p.score = 0; p.cp = 0; p.prog = 0; if (this.bonus) p.setSpecs([...p.kit(5), forge(this.bonus)]); }); this.init(); }
   init() {} rules() {} onKO(q) { this.back(q); } onHit() {}
   get left() { return Math.max(0, this.limit - this.w.t); }
   back(q, s = 2.6, at) { q.respawnAt = this.w.time + s; q.respawnPos = at || null; }

@@ -55,8 +55,8 @@ export const moreRules = (Mode, elim) => {
       goalFor(p) { if (p.team === 2) return { chase: 1 }; let f = null, d = 1e9; for (const q of this.w.players) if (q.team === 2 && q.hp > 0) { const L = q.pos.distanceTo(p.pos); if (L < d) { d = L; f = q; } } return f ? { flee: 1, from: f.id } : { wander: 1 }; },
     },
     chaos: {
-      init() { this.own = this.w.players.map((p) => p.specs.slice(-4)); this.next = 0; }, rules() { if (this.w.t >= this.next) { this.next = this.w.t + 20; const a = surprise(); let b = a; for (let i = 0; i < 8 && b === a; i++) b = surprise(); this.w.emit({ t: 'ev', k: 'swap', d: [a, b] }); } this.s.n = Math.ceil(this.next - this.w.t); },
-      event(ev) { say.call(this, ev); if (ev.k === 'swap') { const S = ev.d.slice(0, 2).map((t) => String(t).slice(0, 160)); this.w.players.forEach((p, i) => p.setSpecs([...S.map((t) => forge(t)), ...this.own[i]])); this.w.fx.swapped(S.map((t) => forge(t).name)); } },
+      init() { this.own = this.w.players.map((p) => p.kit(4)); this.next = 0; }, rules() { if (this.w.t >= this.next) { this.next = this.w.t + 20; const a = surprise(); let b = a; for (let i = 0; i < 8 && b === a; i++) b = surprise(); this.w.emit({ t: 'ev', k: 'swap', d: [a, b] }); } this.s.n = Math.ceil(this.next - this.w.t); },
+      event(ev) { say.call(this, ev); if (ev.k === 'swap') { const S = ev.d.slice(0, 2).map((t) => String(t).slice(0, 160)); this.w.players.forEach((p, i) => p.setSpecs([...this.own[i].filter((s) => s.starter), ...S.map((t) => forge(t)), ...this.own[i].filter((s) => !s.starter)])); this.w.fx.swapped(S.map((t) => forge(t).name)); } },
       onKO(q, p) { if (p) { p.score++; if (p.score >= 6) return this.win([p.id], 'Six knockouts'); } this.back(q, 2); }, row: (p) => p.score + ' / 6', hint() { return this.s.n > 0 && this.s.n <= 5 ? 'New powers in ' + this.s.n : ''; },
     },
     giant: {
@@ -69,7 +69,7 @@ export const moreRules = (Mode, elim) => {
       row: (p) => Math.floor(p.score) + ' / 35 s', hint(p) { return this.s.gi === p.id ? 'You are the giant' : ''; }, goalFor(p) { return this.s.gi >= 0 && this.s.gi !== p.id && (p.id + Math.floor(this.w.t / 9)) % 4 ? { fight: 1, who: this.s.gi } : { fight: 1 }; },
     },
     snowball: {
-      init() { for (const p of this.w.players) p.setSpecs([quick('throw a snowball', 0.45), quick('hold to throw a giant snowball', 2.6), quick('build a snow barricade', 6), ...p.specs.slice(-1)]); }, dmgScale: 0.9,
+      init() { for (const p of this.w.players) p.setSpecs([...p.kit(0), quick('throw a snowball', 0.45), quick('hold to throw a giant snowball', 2.6), quick('build a snow barricade', 6), ...p.kit(1).slice(p.kit(0).length)]); }, dmgScale: 0.9,
       pay(p, n) { p.score += n; if (p.score >= 40) this.win([p.id], 'Forty points'); }, onHit(q, p, d, bl) { if (bl === 2) return this.pay(q, 1); if (p && p !== q && d > 2) this.pay(p, 1); }, onKO(q, p) { if (p) this.pay(p, 3); this.back(q, 1.8); }, row: (p) => p.score + ' / 40',
     },
     storm: {

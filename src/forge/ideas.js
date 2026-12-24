@@ -1,5 +1,6 @@
 // Ready-made ideas for the Attack Forge, one per line, grouped by theme.
 // tests/ideas.test.mjs checks that every line is understood and that no two of them play the same.
+import { FEAT_SETS } from './feat-ideas.js';
 import { MORE_SETS } from './more-ideas.js';
 const SETS = {
   'Winter and New Year': `
@@ -597,7 +598,7 @@ magic shield that reflects
 saturn ring boomerang
 wizard clones that cast bolts
 hold to charge a spirit bomb
-satellite laser from the sky
+acid satellite laser from the sky
 mana burst when I am hit
 magic wall of crystal
 potion that makes me giant
@@ -1176,5 +1177,5 @@ snow storm then lightning punch
 fire sword slash then ice sword slash then lightning explosion
 fire aura and lightning punch barrage always`,
 };
-export const IDEAS = Object.entries({ ...SETS, ...MORE_SETS }).map(([name, t]) => ({ name, list: t.trim().split('\n').map((x) => x.trim()) }));
+export const IDEAS = Object.entries({ ...FEAT_SETS, ...SETS, ...MORE_SETS }).map(([name, t]) => ({ name, list: t.trim().split('\n').map((x) => x.trim()) }));
 export const ALL_IDEAS = IDEAS.flatMap((s) => s.list);
