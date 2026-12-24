@@ -1,7 +1,7 @@
-// Checks the idea library: 1000 lines, every word understood, and no two ideas that play the same.
+// Checks the idea library: more than 2,000 lines, every word understood, and no two ideas that play the same.
 import { forge, tokenize, describe, EXAMPLES } from '../src/forge/forge.js'; import { IDEAS, ALL_IDEAS } from '../src/forge/ideas.js';
 let fail = 0; const bad = (m) => { fail++; console.log('  FAIL', m); }, v = process.argv.includes('-v');
-if (ALL_IDEAS.length < 1000) bad('only ' + ALL_IDEAS.length + ' ideas');
+if (ALL_IDEAS.length < 2150) bad('only ' + ALL_IDEAS.length + ' ideas');
 const strip = (s) => JSON.stringify([s.trigger, s.every, s.moves, s.acts.map(({ dmg, word, ...a }) => a)]), seen = new Map(EXAMPLES.map((e) => [strip(forge(e)), 'example: ' + e]));
 for (const { name, list } of IDEAS) { if (list.length !== 50) console.log(`  ${name}: ${list.length}`); if (v) console.log('# ' + name); for (const t of list) {
   const s = forge(t), k = strip(s), u = tokenize(t).filter((x) => x.c === 'unk').map((x) => x.typed);

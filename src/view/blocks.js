@@ -93,14 +93,14 @@ export function blockMaterial(kind, boxy, bevel = 0.055, q = 256) {
  else if (vInfo.w > 0.5 && an.y < 0.5) { vec2 g = vec2(an.x > an.z ? vLP.z : vLP.x, vLP.y) * vec2(0.62, 0.55) + 0.5; vec2 c = floor(g), f = fract(g); float h = hh(c + vInfo.z * 13. + sg.xz * 5.); float wn = step(0.24, f.x) * step(f.x, 0.76) * step(0.2, f.y) * step(f.y, 0.82); float br = step(0.47, f.x) * step(f.x, 0.53) + step(0.48, f.y) * step(f.y, 0.53); vec3 wl = mix(vec3(1.,0.62,0.26), vec3(1.,0.8,0.5), h); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.04,0.05,0.07), wn); totalEmissiveRadiance += wl * wn * (1. - min(1., br)) * (h > 0.42 ? 1.7 : 0.03); }
  totalEmissiveRadiance += vec3(0.35,0.75,1.) * max(0., vInfo.x < -0.001 ? -vInfo.x : 0.) * (0.6 + 1.6 * pow(1. - clamp(dot(normalize(vViewPosition), normal), 0., 1.), 2.));`);
   };
-  m.customProgramCacheKey = () => key; mats.set(key, m); return m;
+  const pk = [prop, ice, kind === 'snow', boxy, bevel].join(); m.customProgramCacheKey = () => pk; mats.set(key, m); return m;
 }
 function depthMat(boxy, bevel) { const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); m.defines = { ...(boxy ? { BOXY: 1 } : {}), BEVEL: bevel.toFixed(3) }; m.onBeforeCompile = (s) => { s.vertexShader = 'attribute vec3 iSize;\n#ifdef BOXY\nattribute vec3 aS;\n#endif\n' + s.vertexShader.replace('#include <begin_vertex>', SHAPE); }; m.customProgramCacheKey = () => 'd' + boxy + bevel; return m; }
 const geoCache = new Map();
 const geoOf = (k) => { if (!geoCache.has(k)) { let g = PROP[k] ? mergeGeometries(PROP[k]()) : GEO[k](); if (!g.attributes.aS && g.attributes.uv) g.deleteAttribute('uv'); if (g.attributes.uv) g.deleteAttribute('uv'); geoCache.set(k, g); } return geoCache.get(k); };
 const M = new THREE.Matrix4(), ONE = new THREE.Vector3(1, 1, 1), Z0 = new THREE.Matrix4().makeScale(0, 0, 0), C = new THREE.Color();
 
-class Pool {
+export class Pool {
   constructor(scene, geo, mat, cap, { bevel = 0.055, shadow = true, q } = {}) {
     const boxy = geo === 'box' || geo === 'jag', g = geoOf(geo).clone(); this.n = 0; this.cap = cap;
     this.size = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3); this.info = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4); this.tint = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3).fill(1), 3);

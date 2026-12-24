@@ -1,0 +1,2 @@
+// Names of everything that can be built, shared by the forge and the screens.
+export const BUILD_INFO = { ladder: 'Ladder', bridge: 'Bridge', ramp: 'Ramp', stairs: 'Stair', spiral: 'Spiral Stair', steps: 'Sky Step', tower: 'Tower', pillar: 'Pillar', platform: 'Platform', pyramid: 'Pyramid', fort: 'Fort', castle: 'Castle', house: 'House', dome: 'Dome', bunker: 'Bunker', tunnel: 'Tunnel', cage: 'Cage', barricade: 'Barricade', maze: 'Maze', trampoline: 'Trampoline', boost: 'Boost Pad', slide: 'Slide', treehouse: 'Tree House', path: 'Sky Path' };

@@ -23,7 +23,7 @@ const K = {
   cloth: (u, v) => { const w = (Math.sin(u * 402) * Math.sin(v * 402)) * 0.5 + 0.5, n = fbm(u, v, 6, 3), s = ((u * 3) % 1) < 0.5 ? 1 : 0.86; const c = (0.78 + w * 0.12 + n * 0.1) * s; return [c, c, c, w * 0.35 + n * 0.3, 0.92, 0]; },
   rock: (u, v) => { const n = fbm(u, v, 5, 6), [a, e] = cell(u + n * 0.08, v + n * 0.08, 4); return [...m3([0.17, 0.2, 0.26], [0.42, 0.46, 0.53], n * 0.7 + a * 0.3), n * 0.7 + st(0, 0.15, e) * 0.35, 0.88, 0]; },
 };
-K.glass = K.ice; K.green = (u, v) => { const n = fbm(u, v, 24, 3), g = fbm(u, v * 0.3, 40, 2); return [...m3([0.03, 0.12, 0.09], [0.13, 0.33, 0.2], n * 0.6 + g * 0.4), n * 0.9, 0.9, 0]; };
+K.glass = K.ice; K.paint = (u, v) => { const p = K.plank(u, v), g = Math.min(1, 0.62 + (p[0] * 0.3 + p[1] * 0.59 + p[2] * 0.11) * 0.62); return [g, g, g, p[3], 0.55, p[5]]; }; /* wood under a coat of paint, any colour */ K.green = (u, v) => { const n = fbm(u, v, 24, 3), g = fbm(u, v * 0.3, 40, 2); return [...m3([0.03, 0.12, 0.09], [0.13, 0.33, 0.2], n * 0.6 + g * 0.4), n * 0.9, 0.9, 0]; };
 const cache = new Map();
 export function surface(kind, size = 256) {
   const key = kind + size; if (cache.has(key)) return cache.get(key); const f = K[kind], n = size, H = new Float32Array(n * n), a = new Uint8Array(n * n * 4), b = new Uint8Array(n * n * 4);

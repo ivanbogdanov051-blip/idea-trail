@@ -3,9 +3,10 @@
 import { V, clamp, damp, dampA, rng, fwd, smooth } from './util.js';
 import { G } from './groups.js';
 import { ELEMENTS } from '../forge/elements.js';
+import { raise, dropPiece, gapTo, pathTile, BUILDS } from './builds.js';
 
 export const MOVE = { dash: [0.24, 27], leap: [4, 0], blink: [0, 9], fly: [3, 0], roll: [0.5, 14], spin: [0.8, 0], slam: [3, 0], speed: [0, 0], slide: [0.85, 18], dance: [2.4, 0], grapple: [1.5, 27] };
-const KB = { melee: 8, proj: 6, beam: 1, spray: 1.4, chain: 5, nova: 11.5, strike: 8, zone: 0.6, tornado: 6, wave: 10.5, trap: 12, orbit: 6.5, ride: 12, aura: 1, trail: 0.5, push: 14, pull: -11, spikes: 9 };
+const KB = { melee: 8, proj: 6, beam: 1, spray: 1.4, chain: 5, nova: 11.5, strike: 8, zone: 0.6, tornado: 6, wave: 10.5, trap: 12, orbit: 6.5, ride: 12, aura: 1, trail: 0.5, push: 14, pull: -11, spikes: 9, build: 8 };
 const HEAVY = new Set(['smash', 'overhead', 'uppercut', 'kick', 'bash', 'chop']);
 const FLURRY = 0.1, FLURRY_STYLE = { punch: ['punch', 'punchL'], kick: ['kick', 'punchL', 'kick', 'punch'], slash: ['slash', 'overhead', 'slash', 'uppercut'], stab: ['stab', 'thrust'], thrust: ['thrust', 'stab'], claw: ['claw', 'slash'], hit: ['punch', 'punchL', 'kick'] };
 export const REACH = { dagger: 1.7, claws: 1.8, gauntlet: 1.8, greatsword: 3.1, greataxe: 3, spear: 3.4, trident: 3.3, whip: 4.6, flail: 3, scythe: 3, katana: 2.6, sword: 2.5, saber: 2.6, staff: 2.6 };
@@ -24,21 +25,21 @@ function aimOf(w, p) {
 }
 
 // ───────────── casting ─────────────
-export function castStart(w, p, i, auto) {
+export function castStart(w, p, i, auto, at) {
   const s = p.specs[i]; if (!s || p.hp <= 0 || p.rag || p.st.freeze || p.st.stun || !(w.live || w.sandbox)) return false;
   if (w.mode && w.mode.noAbilities) return false;
-  if (!auto && ['passive', 'hurt', 'jump', 'onhit', 'kill', 'low'].includes(s.trigger)) return false;
+  if (!auto && ['passive', 'hurt', 'jump', 'onhit', 'kill', 'low', 'block'].includes(s.trigger)) return false;
   if (s.trigger === 'toggle' && !auto) { p.toggled = p.toggled || {}; p.toggled[i] = !p.toggled[i]; if (!p.toggled[i]) for (const q of p.inst.filter((x) => x.slot === i)) stopInstance(w, p, q); return true; }
   if (p.cd[i] > 0 || p.mv && !auto && p.mv.type !== 'fly' && s.moves.length) return false;
   if (p.mv && auto && s.moves.length) return false;
   if (s.trigger === 'charge' && !auto) { if (p.charging) return false; w.emit({ t: 'chg', p: p.id, s: i }); return true; }
-  go(w, p, i, 0); return true;
+  go(w, p, i, 0, at); return true;
 }
 export function castEnd(w, p, i) { if (p.charging && p.charging.slot === i) { const c = clamp(p.charging.t / 1.2, 0.08, 1); w.emit({ t: 'chg', p: p.id, s: -1 }); p.charging = null; if (!p.rag && p.hp > 0) go(w, p, i, c); } }
 function stopInstance(w, p, q) { p.inst = p.inst.filter((x) => x !== q); for (const e of q.fx || []) w.emit({ t: 'end', id: e }); }
-function go(w, p, i, c) {
+function go(w, p, i, c, at) {
   const s = p.specs[i], steady = !s.every && (s.trigger === 'passive' || s.trigger === 'toggle'); p.cd[i] = steady ? 0.6 : s.cd;
-  const q = { slot: i, s, c, k: 0, steady, fx: [] };
+  const q = { slot: i, s, c, k: 0, steady, fx: [], at };
   w.fx.cast(p, s, c); if (p.onCast) p.onCast(i);
   if (steady) p.inst.push(q);
   acts(w, p, q, 'start'); if (s.moves.length) { startMove(w, p, q, 0); } acts(w, p, q, 'during'); if (!s.moves.length) { w.wait(0.32, () => p.hp > 0 && acts(w, p, q, 'end')); }
@@ -49,6 +50,11 @@ function acts(w, p, q, when) {
     const lag = Math.max(0, (a.step || 0) - 1) * 0.42 + (a.wait || 0); if (lag && !q['s' + k]) { q['s' + k] = 1; w.wait(lag, () => { if (p.hp > 0 && !p.st.freeze) one(w, p, q, k, when); }); return; } // "then ... then ..." plays in order
     one(w, p, q, k, when);
   });
+}
+/** A hit landed: start whatever this ability does "on hit", right where it landed. */
+function landed(w, p, q, a, pt) {
+  const s = p.specs[a.sl]; if (!s || !s.onhit || a.when === 'hit') return; const T = (p.procT = p.procT || {});
+  s.acts.forEach((h, k) => { if (h.when !== 'hit') return; const key = a.sl + ':' + k; if (w.time < (T[key] || 0)) return; T[key] = w.time + (h.gap || 0.4); one(w, p, { slot: a.sl, s, c: 0, fx: [], at: q, pt }, k, 'hit'); });
 }
 function one(w, p, q, k, when) {
     const a = q.s.acts[k], many = a.els ? a.els.length : 1;
@@ -61,7 +67,8 @@ function one(w, p, q, k, when) {
     send(w, p, q, k);
 }
 function send(w, p, q, k, x) {
-  const A = aimOf(w, p), a = q.s.acts[k], id = nid(w, p); if (a.k === 'proj' || a.k === 'melee' || a.k === 'beam') p.yaw = dampA(p.yaw, p.aimYaw, 30, 0.05);
+  const A = aimOf(w, p), a = q.s.acts[k], id = nid(w, p), B = q.at ? q.at.pos : q.pt; if (B) { A.m.copy(B); A.tg = q.at && !q.at.minion ? q.at : null; t1.copy(B).sub(p.pos).setY(0); if (t1.lengthSq() > 0.1) A.d.copy(t1.normalize()); x = { ...x, v: A.tg ? A.tg.id : -1 }; }
+  if (!B && (a.k === 'proj' || a.k === 'melee' || a.k === 'beam')) p.yaw = dampA(p.yaw, p.aimYaw, 30, 0.05);
   const attached = ['orbit', 'aura', 'trail', 'ride', 'power', 'giant', 'invis', 'shield', 'heal'].includes(a.k); if (attached) q.fx.push(id);
   w.emit({ t: 'act', p: p.id, id, s: q.slot, a: k, o: arr(A.o), d: arr(A.d), m: arr(A.m), g: A.tg ? A.tg.id : -1, c: +q.c.toFixed(2), sd: (w.rand() * 1e9) | 0, l: q.steady ? 1 : 0, ...x });
 }
@@ -101,7 +108,7 @@ export function endEffect(w, ev) {
 }
 
 // ───────────── hit helpers (owner only) ─────────────
-function strikeAt(w, p, q, a, m, dir, mul = 1, x = {}) { w.hurt(p, q, { dmg: a.dmg * mul, dir, kb: (KB[a.k] || 5) * Math.sqrt(mul) * (a.s > 1.4 ? 1.25 : 1), st: a.st, st2: a.st2, el: a.el, crit: mul > 1.6, ...x, ...(a.soft ? { kb: (x.kb ?? KB[a.k] ?? 5) * a.soft, up: Math.min(1.2, (x.up ?? 3) * a.soft) } : {}) }); }
+function strikeAt(w, p, q, a, m, dir, mul = 1, x = {}) { landed(w, p, q, a); w.hurt(p, q, { pc: a.pc, dmg: a.dmg * mul, dir, kb: (KB[a.k] || 5) * Math.sqrt(mul) * (a.s > 1.4 ? 1.25 : 1), st: a.st, st2: a.st2, el: a.el, crit: mul > 1.6, ...x, ...(a.soft ? { kb: (x.kb ?? KB[a.k] ?? 5) * a.soft, up: Math.min(1.2, (x.up ?? 3) * a.soft) } : {}) }); }
 export function area(w, p, c, r, a, mul = 1, power = 60, x = {}) {
   for (const q of w.bodies(p, c, r)) { const y = q.minion ? 0.4 : 0.9; t1.set(q.pos.x - c.x, 0, q.pos.z - c.z); const d = Math.hypot(t1.x, q.pos.y + y - c.y, t1.z); t1.normalize(); strikeAt(w, p, q, a, 0, t1.clone(), mul * (1 - 0.35 * clamp(d / r, 0, 1)), x); }
   w.smash(c, r * 0.85, power); ballKick(w, c, r, (KB[a.k] || 6) * mul);
@@ -109,7 +116,7 @@ export function area(w, p, c, r, a, mul = 1, power = 60, x = {}) {
 function ballKick(w, c, r, f, dir) { const b = w.mode && w.mode.ballPos && w.mode.ballPos(); if (!b) return; t2.copy(b).sub(c); const d = t2.length(); if (d > r + 1.1) return; if (dir) t2.copy(dir); t2.normalize(); w.emit({ t: 'bk', k: [t2.x * f * 1.5, Math.abs(f) * 0.35, t2.z * f * 1.5], o: arr(c) }); }
 export function gustDebris(w, c, r, f, up = 4) { for (const d of w.debris) { if (d.home0) continue; const t = d.bd.translation(); const x = t.x - c.x, y = t.y - c.y, z = t.z - c.z, L = Math.hypot(x, y, z); if (L > r || L < 0.01) continue; const k = f * (1 - L / r) / L, l = d.bd.linvel(); d.bd.setLinvel({ x: l.x + x * k, y: l.y + Math.abs(up) * (1 - L / r), z: l.z + z * k }, true); } }
 
-const power = (k, a, m) => ({ melee: 46, proj: a.arch === 'bullet' ? 16 : a.arch === 'orb' ? 34 : 44, beam: 14, spray: 5, nova: 92, strike: 58, spikes: 54, wave: 50, trap: 95, tornado: 14, ride: 60, orbit: 22, chain: 18, push: 26 }[k] || 0) * m * (a.s || 1) * (a.dmg ? 1 : 0.3);
+const power = (k, a, m) => ({ melee: 46, proj: a.arch === 'bullet' ? 16 : a.arch === 'orb' ? 34 : 44, beam: 14, spray: 5, nova: 92, strike: 58, spikes: 54, wave: 50, build: 24, trap: 95, tornado: 14, ride: 60, orbit: 22, chain: 18, push: 26 }[k] || 0) * m * (a.s || 1) * (a.dmg ? 1 : 0.3);
 
 // ───────────── effects ─────────────
 export function fireBuiltin(w, p, ev) {
@@ -117,13 +124,15 @@ export function fireBuiltin(w, p, ev) {
   if (p.st.power) a.el = 'fire'; makers.melee(w, p, a, { id: '!' + p.id, own: p.controlled, d: fwd(ev.y), o: p.eye(), m: p.eye(), c: 0, mul: 1 });
 }
 export function runAct(w, p, ev) {
-  if (ev.shot) { const u = ev.sp; return makers.proj(w, p, { k: 'proj', arch: u.arch || 'orb', el: u.el, dmg: u.dmg, s: u.s || 0.7, v: 0.9, n: 1, st: u.st, r: 1 }, { id: ev.id, own: p.controlled, o: V(...ev.o), d: V(...ev.d), m: V(...ev.o), c: 0, mul: 1, rnd: rng(1) }); }
+  w.cur = p;   if (ev.shot) { const u = ev.sp; return makers.proj(w, p, { k: 'proj', arch: u.arch || 'orb', el: u.el, dmg: u.dmg, s: u.s || 0.7, v: 0.9, n: 1, st: u.st, r: 1 }, { id: ev.id, own: p.controlled, o: V(...ev.o), d: V(...ev.d), m: V(...ev.o), c: 0, mul: 1, rnd: rng(1) }); }
   const s = p.specs[ev.s]; let a = s && s.acts[ev.a]; if (!a || !makers[a.k]) return;
   if (a.els) { const el = a.els[(ev.j || 0) % a.els.length]; a = { ...a, el, st: a.st0 || ELEMENTS[el].st }; }
+  if (s.onhit) a = { ...a, sl: ev.s };
   const j0 = ev.j || 0, more = a.els && !a.flurry && !['proj', 'spikes'].includes(a.k) && j0 < a.els.length - 1 || a.k === 'proj' && ['burst', 'gate'].includes(a.pattern) && a.n >= 8 && j0 < a.n - 1; if (a.link || more) a = { ...a, soft: 0.25, st: ['knock', 'launch', 'pull'].includes(a.st) ? null : a.st }; // early hits hold them in place for the last one
   if (a.flurry) { const L = FLURRY_STYLE[a.style] || FLURRY_STYLE.slash, j = ev.j || 0, end = j === a.flurry - 1; a = { ...a, style: end ? (a.arch ? 'overhead' : 'uppercut') : L[j % L.length], fast: 1, end, kb: end && !a.link ? 13 : 0.9, dmg: a.dmg * (end ? 2.6 : 1), st: end || a.st !== 'knock' && a.st !== 'launch' ? a.st : null }; }
   const x = { id: ev.id, own: p.controlled, o: V(...ev.o), d: V(...ev.d), m: V(...ev.m), g: w.players[ev.g], c: ev.c, mul: s.trigger === 'charge' ? 0.55 + 1.75 * ev.c : 1, big: s.trigger === 'charge' ? 0.85 + 0.6 * ev.c : 1, rnd: rng(ev.sd), spec: s, steady: ev.l, n: ev.n ?? a.n, j: ev.j || 0, dur: ev.l ? 1e9 : s.dur, move: s.moves[0] };
-  makers[a.k](w, p, a, x);
+  if (ev.v !== undefined) { x.at = V(...ev.m); x.dur = Math.min(x.dur, 3); if (!x.g) x.g = undefined; p.quiet = !['melee', 'proj', 'push', 'pull', 'beam', 'spray', 'grapple', 'dance'].includes(a.k); } // set off by a hit or a block: it happens over there, and does not interrupt the swing
+  makers[a.k](w, p, a, x); p.quiet = false;
 }
 const base = (w, p, a, x, kind, life, o) => w.add({ id: x.id, kind, p, a, own: x.own, x, t: 0, life, dead: false, mul: x.mul, S: (a.s || 1) * (x.big || 1), update() {}, ...o });
 
@@ -137,7 +146,7 @@ const makers = {
     return base(w, p, a, x, 'melee', dur + 0.12, { R, wind, dur, update() {
       if (!this.own || this.t < wind || this.t > dur) return; if (p.rag || p.hp <= 0) { this.dead = true; return; }
       const c = p.eye(); c.y -= 0.35; const f = fwd(p.controlled ? p.aimYaw : x.d.x);
-      for (const q of w.bodies(p, c, R)) { if (hits.has(q)) continue; t1.set(q.pos.x - c.x, 0, q.pos.z - c.z); const L = t1.length(); t1.normalize(); if (!whirl && L > 0.7 && t1.dot(f) < (a.style === 'thrust' || a.style === 'stab' ? 0.72 : 0.25)) continue; hits.add(q); const kb = (a.kb ?? (HEAVY.has(a.style) ? 11 : 8)) * (0.7 + 0.3 * x.mul) * (a.s > 1.4 ? 1.25 : 1); if (a.style === 'whip') t1.negate(); w.hurt(p, q, { dmg: a.dmg * x.mul, dir: t1.clone(), kb: kb * (a.soft || 1), up: a.fast && !a.end || a.soft ? 0.6 : a.style === 'uppercut' ? 9.5 : kb * 0.42, st: a.st, st2: a.st2, el: a.el, crit: x.c > 0.85 }); }
+      for (const q of w.bodies(p, c, R)) { if (hits.has(q)) continue; t1.set(q.pos.x - c.x, 0, q.pos.z - c.z); const L = t1.length(); t1.normalize(); if (!whirl && L > 0.7 && t1.dot(f) < (a.style === 'thrust' || a.style === 'stab' ? 0.72 : 0.25)) continue; hits.add(q); const kb = (a.kb ?? (HEAVY.has(a.style) ? 11 : 8)) * (0.7 + 0.3 * x.mul) * (a.s > 1.4 ? 1.25 : 1); if (a.style === 'whip') t1.negate(); landed(w, p, q, a); w.hurt(p, q, { pc: a.pc, dmg: a.dmg * x.mul, dir: t1.clone(), kb: kb * (a.soft || 1), up: a.fast && !a.end || a.soft ? 0.6 : a.style === 'uppercut' ? 9.5 : kb * 0.42, st: a.st, st2: a.st2, el: a.el, crit: x.c > 0.85 }); }
       if (!broke && this.t > wind + 0.05) { broke = true; const o = c.clone().addScaledVector(f, whirl ? 0 : Math.min(R * 0.7, 2)); o.y += Math.sin(p.aimPitch) * 1.2 - (HEAVY.has(a.style) && !a.bare ? 0.35 : 0); w.smash(o, whirl ? R : 0.95 * (a.bare ? 0.7 : 1) * a.s * (x.big || 1), a.bare ? 13 : power('melee', a, x.mul)); ballKick(w, c, R + 0.4, (a.bare ? 7 + (a.dmg > 8 ? 5 : 0) : 13) * x.mul, f.clone().setY(0.25)); }
     } });
   },
@@ -146,9 +155,9 @@ const makers = {
     if (!x.rnd) x.rnd = rng(1); if (x.j === 0 || x.j === undefined || x.j % 3 === 0) p.play(a.held && a.anim !== 'cast' ? 'shoot' : a.anim === 'throw' ? 'throw' : 'cast', 0.4, { face: 1, el: a.el });
     for (let i = 0; i < n; i++) {
       const d = x.d.clone(); if (a.creature || a.ram) d.y = Math.max(d.y, 0);
-      if (a.pattern === 'ring') { d.set(Math.sin(i / n * 6.283), 0.08, Math.cos(i / n * 6.283)); } else if (n > 1) { const f = (i - (n - 1) / 2) * Math.min(0.16, 0.7 / n); d.applyAxisAngle(UP, f); } else if (a.pattern === 'burst') d.add(t1.set(x.rnd() - 0.5, x.rnd() - 0.5, x.rnd() - 0.5).multiplyScalar(0.07)).normalize();
+      if (a.pattern === 'ring' || x.at && n > 1) { d.set(Math.sin(i / n * 6.283), 0.08, Math.cos(i / n * 6.283)); } else if (n > 1) { const f = (i - (n - 1) / 2) * Math.min(0.16, 0.7 / n); d.applyAxisAngle(UP, f); } else if (a.pattern === 'burst') d.add(t1.set(x.rnd() - 0.5, x.rnd() - 0.5, x.rnd() - 0.5).multiplyScalar(0.07)).normalize();
       if (a.when === 'during' && a.k === 'proj' && !p.ground && a.pattern === 'burst') d.y -= 0.02;
-      let from = x.o; if (a.pattern === 'gate') { const g = (x.j * 0.618 % 1 - 0.5) * 2.5, r = 1.5 + x.rnd() * 1.1; from = x.o.clone().addScaledVector(t1.set(x.d.z, 0, -x.d.x).normalize(), Math.sin(g) * r).add(t2.set(-x.d.x * 0.5, 0.35 + Math.cos(g) * r * 0.75, -x.d.z * 0.5)); if (w.ray(x.o, t1.copy(from).sub(x.o).normalize(), from.distanceTo(x.o), G.qStatic)) from = x.o; d.copy(x.m).sub(from).add(t1.set(x.rnd() - 0.5, x.rnd() - 0.5, x.rnd() - 0.5).multiplyScalar(0.8)).normalize(); }
+      let from = x.at && n > 1 ? x.at.clone().setY(x.at.y + 1).addScaledVector(d, 0.9) : x.o; if (a.pattern === 'gate') { const g = (x.j * 0.618 % 1 - 0.5) * 2.5, r = 1.5 + x.rnd() * 1.1; from = x.o.clone().addScaledVector(t1.set(x.d.z, 0, -x.d.x).normalize(), Math.sin(g) * r).add(t2.set(-x.d.x * 0.5, 0.35 + Math.cos(g) * r * 0.75, -x.d.z * 0.5)); if (w.ray(x.o, t1.copy(from).sub(x.o).normalize(), from.distanceTo(x.o), G.qStatic)) from = x.o; d.copy(x.m).sub(from).add(t1.set(x.rnd() - 0.5, x.rnd() - 0.5, x.rnd() - 0.5).multiplyScalar(0.8)).normalize(); }
       const sp = (SPEED[ar] || (a.ram ? 19 : 23)) * a.v * (1 + (x.c || 0) * 0.35), g = a.homing || a.ram ? 0 : (GRAV[ar] ?? 13) * (a.grav ? 1.6 : 1); if (g > 4) d.y += g * 0.0062 * (x.m.distanceTo(x.o) / sp) * sp * 0.5 * 0.35;
       const S = a.s * (x.big || 1) * (a.scale ? Math.min(1.6, a.scale) : 1), r = clamp((ar === 'bullet' ? 0.16 : ar === 'arrow' ? 0.2 : 0.34) * S, 0.14, 1.5), pos = from.clone().addScaledVector(d, 0.6 + r); if (a.ram) { const gy = groundAt(w, pos.x, pos.y, pos.z, 4); if (gy !== null) pos.y = gy + 0.5 * S; }
       const vel = d.multiplyScalar(sp), hits = new Set(); let bounces = a.bounce ? 4 : 0, back = false, wait = 0;
@@ -168,7 +177,7 @@ const makers = {
         pos.addScaledVector(vel, dt); this.rot += dt * 9; if (pos.y < w.map.killY - 2) this.dead = true;
       }, hitAt(c) { w.emit({ t: 'end', id: this.id, o: arr(c) }); }, impact(c) {
         this.dead = true; const R = a.boom ? 2.7 * (0.65 + 0.35 * S) : r + 0.35; w.fx.impact(c, a, S, a.boom ? R : 0); gustDebris(w, c, R + 1, a.boom ? 9 : 3);
-        if (this.own) { if (a.boom) area(w, p, c, R, { ...a, k: 'nova' }, x.mul, power('nova', a, x.mul) * 0.8); else { w.smash(c, 0.55 + r * 0.6, power('proj', a, x.mul)); ballKick(w, c, r + 0.7, 9, vel); } }
+        if (this.own && !hits.size) landed(w, p, null, a, c); if (this.own) { if (a.boom) area(w, p, c, R, { ...a, k: 'nova' }, x.mul, power('nova', a, x.mul) * 0.8); else { w.smash(c, 0.55 + r * 0.6, power('proj', a, x.mul)); ballKick(w, c, r + 0.7, 9, vel); } }
         if (a.leave) makers.zone(w, p, { ...a, k: 'zone', dmg: a.dmg * 0.35, pull: a.leavePull, s: 0.8 }, { ...x, id: this.id + 'z', m: c, dur: 3 });
         if (a.split && !x.kid) for (let k = 0; k < 5; k++) { const e = k / 5 * 6.283; makers.proj(w, p, { ...a, split: 0, boom: 0, homing: 0, s: a.s * 0.55, dmg: a.dmg * 0.4, n: 1, pattern: null }, { ...x, kid: 1, n: 1, id: this.id + 's' + k, o: c.clone().setY(c.y + 0.5), d: V(Math.sin(e), 0.7, Math.cos(e)).normalize() }); }
       } });
@@ -189,23 +198,23 @@ const makers = {
     base(w, p, a, x, 'spray', life, { o, d, len, update(dt) { if (p.hp <= 0 || p.rag) { this.dead = true; return; } p.beam = this; p.eye(o); d.copy(fwd(p.aimYaw, p.aimPitch)); if (!this.own || (tk -= dt) > 0) return; tk = 0.15; for (const q of w.bodies(p, t3.copy(o).addScaledVector(d, len / 2), len / 2 + 0.4)) { t1.copy(q.pos).setY(q.pos.y + 0.8).sub(o).normalize(); if (t1.dot(d) > 0.7) strikeAt(w, p, q, a, 0, t1.setY(0).clone(), 0.12 * x.mul, { kb: 1.4, up: 0.3, st: this.t > 0.45 || !['freeze', 'stun', 'root', 'launch', 'knock'].includes(a.st) ? a.st : null }); } w.smash(t3.copy(o).addScaledVector(d, 2.6), 1.4, power('spray', a, x.mul)); gustDebris(w, t3, 3, 1.5, 0.6); }, finish() { if (p.beam === this) p.beam = null; } });
   },
   chain(w, p, a, x) {
-    p.play('cast', 0.4, { face: 1, el: a.el }); const pts = [x.o.clone()], seen = new Set(); let c = x.o.clone(), n = Math.max(3, a.n);
-    for (let i = 0; i <= n; i++) { const q = [...w.enemies(p), ...w.minions.filter((m) => m.p !== p)].filter((m) => !seen.has(m) && m.pos.distanceTo(c) < (i ? 9 : 17) && (i || t1.copy(m.pos).sub(p.pos).setY(0).normalize().dot(t2.copy(x.d).setY(0).normalize()) > 0.4)).sort((m, k) => m.pos.distanceToSquared(c) - k.pos.distanceToSquared(c))[0]; if (!q) break; seen.add(q); const P = q.pos.clone(); P.y += 0.95; if (x.own) strikeAt(w, p, q, a, 0, t1.copy(P).sub(c).setY(0).normalize().clone(), x.mul * (1 - i * 0.12)); pts.push(P); c = P; }
-    if (pts.length < 2) { const h = w.ray(x.o, x.d, 13, G.qSolid); pts.push(x.o.clone().addScaledVector(x.d, h ? h.d : 13)); if (x.own && h) w.smash(pts[1], 0.9, power('chain', a, 2)); }
+    p.play('cast', 0.4, { face: 1, el: a.el }); const o0 = x.at ? x.at.clone().setY(x.at.y + 1) : x.o, pts = [o0.clone()], seen = new Set(x.at && x.g ? [x.g] : []); let c = o0.clone(), n = Math.max(3, a.n);
+    for (let i = 0; i <= n; i++) { const q = [...w.enemies(p), ...w.minions.filter((m) => m.p !== p)].filter((m) => !seen.has(m) && m.pos.distanceTo(c) < (i || x.at ? 9 : 17) && (i || x.at || t1.copy(m.pos).sub(p.pos).setY(0).normalize().dot(t2.copy(x.d).setY(0).normalize()) > 0.4)).sort((m, k) => m.pos.distanceToSquared(c) - k.pos.distanceToSquared(c))[0]; if (!q) break; seen.add(q); const P = q.pos.clone(); P.y += 0.95; if (x.own) strikeAt(w, p, q, a, 0, t1.copy(P).sub(c).setY(0).normalize().clone(), x.mul * (1 - i * 0.12)); pts.push(P); c = P; }
+    if (pts.length < 2 && x.at) pts.unshift(o0.clone().setY(o0.y + 7)); if (pts.length < 2) { const h = w.ray(x.o, x.d, 13, G.qSolid); pts.push(x.o.clone().addScaledVector(x.d, h ? h.d : 13)); if (x.own && h) w.smash(pts[1], 0.9, power('chain', a, 2)); }
     base(w, p, a, x, 'chain', 0.45, { pts });
   },
   nova(w, p, a, x) {
-    const c = a.when === 'end' || a.when === 'during' ? p.pos.clone().setY(p.pos.y + 0.5) : p.pos.clone().setY(p.pos.y + 0.7), R = 4.1 * (0.6 + 0.4 * a.s) * (a.r ** 0.5) * (x.big || 1); if (!p.mv) p.play('slamcast', 0.5, { face: 1 });
+    const c = x.at ? x.at.clone().setY(x.at.y + 0.6) : a.when === 'end' || a.when === 'during' ? p.pos.clone().setY(p.pos.y + 0.5) : p.pos.clone().setY(p.pos.y + 0.7), R = 4.1 * (0.6 + 0.4 * a.s) * (a.r ** 0.5) * (x.big || 1); if (!p.mv) p.play('slamcast', 0.5, { face: 1 });
     base(w, p, a, x, 'nova', 0.7, { c, R }); w.fx.nova(c, a, R, x.mul); gustDebris(w, c, R + 2, 13, 7); if (x.own) area(w, p, c, R, a, x.mul, power('nova', a, x.mul));
   },
   strike(w, p, a, x) {
     if (x.j === 0) p.play('raise', 0.6, { el: a.el }); const n = x.n ?? a.n, items = [], S = a.s * (x.big || 1) * (a.scale ? Math.min(1.5, a.scale) : 1), c = x.m.clone();
-    const tg = x.g; for (let i = 0; i < n; i++) { const k = i + (x.j || 0), rr = k === 0 ? 0 : 1 + x.rnd() * Math.min(6.5, 2.2 + a.n * 0.28), an = x.rnd() * 6.283, px = c.x + Math.sin(an) * rr, pz = c.z + Math.cos(an) * rr; items.push({ x: px, z: pz, y: null, t: 0.42 + i * (a.n > 12 ? 0.075 : 0.13), done: false, rot: x.rnd() * 6, lead: k % 3 === 0 }); }
+    const tg = x.g; for (let i = 0; i < n; i++) { const k = i + (x.j || 0), rr = k === 0 ? 0 : 1 + x.rnd() * Math.min(6.5, 2.2 + a.n * 0.28), an = x.rnd() * 6.283, px = c.x + Math.sin(an) * rr, pz = c.z + Math.cos(an) * rr; items.push({ x: px, z: pz, y: null, t: (x.at ? 0.14 : 0.42) + i * (a.n > 12 ? 0.075 : 0.13), done: false, rot: x.rnd() * 6, lead: k % 3 === 0 }); }
     base(w, p, a, x, 'strike', items[n - 1].t + 0.6, { items, S, update() { for (const it of items) { if (it.y === null && this.t > it.t - 0.42) { if (it.lead && tg && tg.hp > 0) { it.x = tg.pos.x + tg.vel.x * 0.28; it.z = tg.pos.z + tg.vel.z * 0.28; } it.y = groundAt(w, it.x, c.y + 9, it.z, 30) ?? c.y; w.fx.warn(it, a, S); } if (!it.done && this.t >= it.t) { it.done = true; const P = V(it.x, it.y, it.z); w.fx.strike(P, a, S); gustDebris(w, P, 3 * S, 8); if (this.own) area(w, p, P.setY(P.y + 0.4), 1.75 * (0.6 + 0.4 * S), a, x.mul, power('strike', a, x.mul)); } } } });
   },
   /** Spikes (or pillars of fire, water, lightning) burst out of the floor one after another in a pattern. */
   spikes(w, p, a, x) {
-    if (!p.mv) p.play('slamcast', 0.5, { face: 1, el: a.el }); const S = (a.s || 1) * (x.big || 1), f = x.d.clone().setY(0).normalize(), o = p.pos.clone(), items = [], n = a.n, seen = new Map(), form = a.form || 'line'; let sm = 0;
+    if (!p.mv) p.play('slamcast', 0.5, { face: 1, el: a.el }); const S = (a.s || 1) * (x.big || 1), f = x.d.clone().setY(0).normalize(), o = x.at ? x.at.clone().addScaledVector(f, -1) : p.pos.clone(), items = [], n = a.n, seen = new Map(), form = a.form || 'line'; let sm = 0;
     const tg = x.g && x.g.hp > 0 ? x.g.pos.clone() : x.m.clone(), at = (c, dx, dz, t, h = 1) => items.push({ x: c.x + dx, z: c.z + dz, ry: c.y, t: 0.16 + t, h: h * (0.85 + x.rnd() * 0.3), done: 0 }), ray = (g, m, t0 = 0) => { const sn = Math.sin(g), cs = Math.cos(g), dx = f.x * cs + f.z * sn, dz = f.z * cs - f.x * sn; for (let i = 0; i < m; i++) at(o, dx * (1.5 + i * 1.25), dz * (1.5 + i * 1.25), t0 + i * 0.055, 0.75 + 0.5 * i / m); };
     if (form === 'ring') { const R = [2.1, 3.9, 5.7]; for (let k = 0; k < R.length; k++) { const m = Math.round(n * (0.5 + k * 0.32)); for (let i = 0; i < m; i++) { const g = (i + k * 0.5) / m * 6.283; at(o, Math.sin(g) * R[k], Math.cos(g) * R[k], k * 0.17, 0.8 + k * 0.15); } } }
     else if (form === 'fan') for (const g of [-0.5, -0.17, 0.17, 0.5]) ray(g, Math.ceil(n * 0.7), Math.abs(g) * 0.12);
@@ -224,7 +233,7 @@ const makers = {
     } });
   },
   zone(w, p, a, x) {
-    const c = x.m.clone(), g = groundAt(w, c.x, c.y + 1.2, c.z, 14); if (g !== null) c.y = g + 0.04; if (a.when !== 'end') p.play('cast', 0.45, { face: 1, el: a.el }); else c.copy(p.pos); const R = 3.5 * (0.6 + 0.4 * a.s) * (x.big || 1); let tk = 0.3;
+    const c = x.m.clone(), g = groundAt(w, c.x, c.y + 1.2, c.z, 14); if (g !== null) c.y = g + 0.04; if (a.when !== 'end' || x.at) p.play('cast', 0.45, { face: 1, el: a.el }); else c.copy(p.pos); const R = 3.5 * (0.6 + 0.4 * a.s) * (x.big || 1); let tk = 0.3;
     base(w, p, a, x, 'zone', Math.min(x.dur, 9), { c, R, update(dt) {
       if (a.pull) for (const d of w.debris) { if (d.home0) continue; const t = d.bd.translation(), dx = c.x - t.x, dz = c.z - t.z, dy = c.y + 1.4 - t.y, L = Math.hypot(dx, dy, dz); if (L < R * 2 && L > 0.5) { const l = d.bd.linvel(), k = 34 * dt / L; d.bd.setLinvel({ x: l.x + dx * k - dz * k * 0.6, y: l.y + dy * k + 16 * dt, z: l.z + dz * k + dx * k * 0.6 }, true); } }
       if (a.pull) { const q = w.players.find((z) => z.me || z.controlled && z.bot); for (const m of w.players) if (m.controlled && w.foe(p, m) && !m.rag && !(m.safe > 0)) { t1.copy(c).sub(m.pos); const L = t1.length(); if (L < R * 1.7 && L > 0.4) { m.vel.addScaledVector(t1.setY(0).normalize(), 38 * dt * (1 - L / (R * 1.9))); m.kbT = 0.05; } } }
@@ -232,27 +241,39 @@ const makers = {
     } });
   },
   tornado(w, p, a, x) {
-    p.play('raise', 0.5, { face: 1, el: a.el }); const c = p.pos.clone().addScaledVector(x.d, 1.6), v = x.d.clone().setY(0).normalize().multiplyScalar(7.5 * a.v), R = 1.9 * (0.6 + 0.4 * a.s) * (x.big || 1); let tk = 0;
+    p.play('raise', 0.5, { face: 1, el: a.el }); const c = x.at ? x.at.clone() : p.pos.clone().addScaledVector(x.d, 1.6), v = x.d.clone().setY(0).normalize().multiplyScalar(7.5 * a.v), R = 1.9 * (0.6 + 0.4 * a.s) * (x.big || 1); let tk = 0;
     base(w, p, a, x, 'tornado', 4.2, { c, R, H: 6.5 * a.s ** 0.6, update(dt) { c.addScaledVector(v, dt); const g = groundAt(w, c.x, c.y + 2, c.z, 9); c.y = damp(c.y, g ?? c.y - 1, 9, dt); const T = x.g; if (T && T.hp > 0) { t1.copy(T.pos).sub(c).setY(0).normalize(); v.addScaledVector(t1, 7 * dt).setLength(7.5 * a.v); }
       for (const d of w.debris) { if (d.home0) continue; const t = d.bd.translation(), dx = c.x - t.x, dz = c.z - t.z, L = Math.hypot(dx, dz); if (L < R * 2.4 && t.y < c.y + this.H) { d.bd.setLinvel({ x: -dz / (L + 0.2) * 11 + dx * 3 + v.x, y: 6, z: dx / (L + 0.2) * 11 + dz * 3 + v.z }, true); } }
       if (!this.own || (tk -= dt) > 0) return; tk = 0.5; for (const q of w.bodies(p, t3.copy(c).setY(c.y + 1.5), R)) { t1.set(-(q.pos.z - c.z), 0, q.pos.x - c.x).normalize(); strikeAt(w, p, q, a, 0, t1.clone(), 0.4 * x.mul, { kb: 6.5, up: 9 }); } w.smash(t3.copy(c).setY(c.y + 1.4), R, power('tornado', a, x.mul)); ballKick(w, c, R, 8); } });
   },
   wave(w, p, a, x) {
-    p.play('slamcast', 0.5, { face: 1 }); const d = x.d.clone().setY(0).normalize(), c = p.pos.clone().addScaledVector(d, 1), W = 3.4 * (0.6 + 0.4 * a.s) * (x.big || 1), hits = new Set(); let sm = 0;
+    p.play('slamcast', 0.5, { face: 1 }); const d = x.d.clone().setY(0).normalize(), c = x.at ? x.at.clone().addScaledVector(d, -1.2) : p.pos.clone().addScaledVector(d, 1), W = 3.4 * (0.6 + 0.4 * a.s) * (x.big || 1), hits = new Set(); let sm = 0;
     base(w, p, a, x, 'wave', 1.25 * a.r, { c, d, W, yaw: Math.atan2(d.x, d.z), update(dt) { c.addScaledVector(d, 15 * a.v * dt); const g = groundAt(w, c.x, c.y + 1.8, c.z, 5); if (g !== null) c.y = damp(c.y, g, 18, dt); else c.y -= 6 * dt; w.fx.waveStep(this); if (!this.own) return; for (const q of w.bodies(p, t3.copy(c).setY(c.y + 0.6), W / 2 + 0.2)) if (!hits.has(q)) { hits.add(q); strikeAt(w, p, q, a, 0, d.clone(), x.mul, { up: 7 }); } if ((sm -= dt) <= 0) { sm = 0.12; w.smash(t3.copy(c).setY(c.y + 1), W * 0.42, power('wave', a, x.mul)); ballKick(w, c, W / 2, 12, d); } } });
   },
   wall(w, p, a, x) {
-    p.play('raise', 0.5, { face: 1, el: a.el }); const d = x.d.clone().setY(0).normalize(), s = V(-d.z, 0, d.x), c = p.pos.clone().addScaledVector(d, 3), n = 5, H = 2.7 * a.s ** 0.6, pcs = [];
-    for (let i = 0; i < n; i++) { const o = (i - 2) * 1.25 * a.s ** 0.5, P = c.clone().addScaledVector(s, o).addScaledVector(d, -Math.abs(o) * 0.12); P.y = (groundAt(w, P.x, P.y + 1.8, P.z, 6) ?? P.y); const cl = w.phys.createCollider(w.R.ColliderDesc.cuboid(0.64 * a.s ** 0.5, H / 2, 0.36).setTranslation(P.x, P.y - H, P.z).setRotation({ x: 0, y: Math.sin(Math.atan2(d.x, d.z) / 2), z: 0, w: Math.cos(Math.atan2(d.x, d.z) / 2) }).setCollisionGroups(G.static)); w.owner.set(cl.handle, { wall: 1 }); const q = { p: P, hp: 70, cl, H, up: 0, delay: i * 0.05 + Math.abs(i - 2) * 0.03, alive: true }; pcs.push(q); w.walls.push(q); }
+    p.play('raise', 0.5, { face: 1, el: a.el }); const d = x.d.clone().setY(0).normalize(), s = V(-d.z, 0, d.x), c = x.at ? x.at.clone().addScaledVector(d, 1.4) : p.pos.clone().addScaledVector(d, 3), n = 5, H = 2.7 * a.s ** 0.6, pcs = [];
+    for (let i = 0; i < n; i++) { const o = (i - 2) * 1.25 * a.s ** 0.5, P = c.clone().addScaledVector(s, o).addScaledVector(d, -Math.abs(o) * 0.12); P.y = (groundAt(w, P.x, P.y + 1.8, P.z, 6) ?? P.y); const cl = w.phys.createCollider(w.R.ColliderDesc.cuboid(0.64 * a.s ** 0.5, H / 2, 0.36).setTranslation(P.x, P.y - H, P.z).setRotation({ x: 0, y: Math.sin(Math.atan2(d.x, d.z) / 2), z: 0, w: Math.cos(Math.atan2(d.x, d.z) / 2) }).setCollisionGroups(G.static)); w.owner.set(cl.handle, { wall: 1 }); const q = { id: x.id, i, by: p, p: P, hp: 70, cl, H, up: 0, delay: i * 0.05 + Math.abs(i - 2) * 0.03, alive: true }; pcs.push(q); w.walls.push(q); }
     base(w, p, a, x, 'wall', Math.min(9, Math.max(6, x.dur === 1e9 ? 6 : x.dur)), { pcs, yaw: Math.atan2(d.x, d.z), W: 1.28 * a.s ** 0.5, update(dt) { for (const q of pcs) { if (!q.alive) continue; if (q.hp <= 0) { this.drop(q); continue; } q.up = clamp((this.t - q.delay) / 0.22, 0, 1); q.cl.setTranslation({ x: q.p.x, y: q.p.y - H + H * 1.5 * smooth(q.up), z: q.p.z }); } if (this.own && a.st === 'burn' && (this.tk = (this.tk || 0) - dt) <= 0) { this.tk = 0.4; for (const q of pcs) if (q.alive) for (const b of w.bodies(p, q.p.clone().setY(q.p.y + 0.7), 0.7)) strikeAt(w, p, b, { ...a, dmg: 4 }, 0, d.clone(), 1, { kb: 2 }); } }, drop(q) { if (!q.alive) return; q.alive = false; w.owner.delete(q.cl.handle); w.phys.removeCollider(q.cl, true); w.walls.splice(w.walls.indexOf(q), 1); w.fx.wallBreak(q, a); }, finish() { pcs.forEach((q) => this.drop(q)); } });
   },
+  /** Ladders, bridges, towers, houses: solid pieces that can be stood on, climbed and broken. */
+  build(w, p, a, x) {
+    const old = w.effects.filter((e) => e.kind === 'build' && e.p === p && !e.dead); while (old.length > 2) old.shift().dead = true; if (!p.mv) p.play('raise', 0.5, { face: 1, el: a.el });
+    const fall = (E, q) => { if (!dropPiece(w, q)) return; w.fx.pieceBreak(q, a); for (const o of E.pcs) if (o.alive && o.on && o.on.every((k) => E.pcs[k] && !E.pcs[k].alive)) fall(E, o); }, touch = a.dmg && !['knock', 'launch', 'pull', undefined].includes(a.st), life = Math.min(a.life || 14, 30);
+    if (a.form === 'path') { let last = null, n = 0; return base(w, p, a, x, 'build', x.steady ? 1e9 : a.life || 7, { pcs: [], P: p.pos.clone(), yaw: 0, path: 1, update(dt) { if (p.hp <= 0) this.dead = true; for (const q of this.pcs.slice()) if ((q.t += dt) > 3 || q.hp <= 0) { fall(this, q); this.pcs.splice(this.pcs.indexOf(q), 1); } if (p.rag || p.climb || this.dead || Math.hypot(p.vel.x, p.vel.z) < 1 || last && last.distanceTo(p.pos) < 0.95) return; if (p.vel.y > 2.5 && !p.ground) return; (last = last || V()).copy(p.pos); const q = pathTile(w, p, a, this.id, n++); this.pcs.push(q); w.fx.tile(this, q); }, finish() { for (const q of this.pcs) fall(this, q); } }); }
+    const R = raise(w, p, a, x, (X, y, z, L) => groundAt(w, X, y, z, L)), seen = new Set(); let tk = 0;
+    base(w, p, a, x, 'build', x.at || a.form === 'cage' ? Math.min(a.life || 5, BUILDS[a.form]?.life || 5, 6) : life, { ...R, update(dt) {
+      this.step(this.t); for (const q of this.pcs) if (q.alive && q.hp <= 0) fall(this, q); if (!this.pcs.some((q) => q.alive && !q.ghost)) this.dead = true;
+      if (!this.own) return; if (this.t < 0.9 && a.dmg) for (const q of this.pcs) if (q.alive && !q.ghost && q.lift && q.up > 0 && q.up < 1) for (const b of w.bodies(p, t3.set(q.c.x, q.c.y - q.lift * (1 - q.up) + q.e.y, q.c.z), Math.max(q.e.x, q.e.z) * 0.8)) if (!seen.has(b)) { seen.add(b); strikeAt(w, p, b, a, 0, t1.copy(b.pos).sub(this.P).setY(0).normalize().clone(), 1, { kb: a.form === 'cage' ? 0 : 4, up: a.form === 'cage' ? 0 : 9 }); }
+      if (touch && (tk -= dt) <= 0) { tk = 0.45; for (const b of w.bodies(p, this.P, 9)) { t3.copy(b.pos).setY(b.pos.y + 0.8); if (this.pcs.some((q) => q.alive && !q.ghost && gapTo(q, t3) < 0.75)) strikeAt(w, p, b, a, 0, t1.copy(b.pos).sub(this.P).setY(0).normalize().clone(), 0.45, { kb: 1.5, up: 0.4 }); } }
+    }, finish() { for (const q of this.pcs) if (dropPiece(w, q)) w.fx.pieceBreak(q, a); } });
+  },
   trap(w, p, a, x) {
-    const n = x.n ?? 1; p.play('throw', 0.4, { face: 1 }); for (let i = 0; i < n; i++) { const an = i / n * 6.283 + p.yaw, r = n > 1 ? 1.8 : 1.4, c = p.pos.clone(); c.x += Math.sin(an) * r; c.z += Math.cos(an) * r; const g = groundAt(w, c.x, c.y + 1.4, c.z, 14); if (g === null) continue; c.y = g; base(w, p, a, x, 'trap', 16, { id: x.id + ':' + i, c, S: a.s, update() { if (this.own && this.t > 0.7 && w.bodies(p, c, 1.35 * a.s ** 0.5).length) w.emit({ t: 'end', id: this.id, o: arr(c) }); }, impact(o) { this.dead = true; const R = 3 * (0.6 + 0.4 * a.s); o.y += 0.4; w.fx.nova(o, a, R, 1); gustDebris(w, o, R + 1, 11); if (this.own) area(w, p, o, R, a, x.mul, power('trap', a, 1)); } }); }
+    const n = x.n ?? 1; p.play('throw', 0.4, { face: 1 }); for (let i = 0; i < n; i++) { const an = i / n * 6.283 + p.yaw, r = n > 1 ? 1.8 : x.at ? 0.2 : 1.4, c = (x.at || p.pos).clone(); c.x += Math.sin(an) * r; c.z += Math.cos(an) * r; const g = groundAt(w, c.x, c.y + 1.4, c.z, 14); if (g === null) continue; c.y = g; base(w, p, a, x, 'trap', 16, { id: x.id + ':' + i, c, S: a.s, update() { if (this.own && this.t > 0.7 && w.bodies(p, c, 1.35 * a.s ** 0.5).length) w.emit({ t: 'end', id: this.id, o: arr(c) }); }, impact(o) { this.dead = true; const R = 3 * (0.6 + 0.4 * a.s); o.y += 0.4; w.fx.nova(o, a, R, 1); gustDebris(w, o, R + 1, 11); if (this.own) area(w, p, o, R, a, x.mul, power('trap', a, 1)); } }); }
   },
   summon(w, p, a, x) { units(w, p, a, x, 'summon', a.n, 28 * (0.6 + 0.4 * a.s) * (a.scale > 1.2 ? 1.4 : 1), 11); },
   clone(w, p, a, x) { units(w, p, { ...a, arch: 'human', clone: 1, dmg: 5 }, x, 'clone', a.n, 14, 7); },
   shield(w, p, a, x) { base(w, p, a, x, 'shield', x.steady ? 1e9 : Math.min(5, x.dur), { update() { if (p.hp <= 0) this.dead = true; else if (!x.steady || this.t % 7 < 2.2) p.st.shield = 0.12; } }); },
-  heal(w, p, a, x) { let tk = 0; p.play('raise', 0.5, { el: 'light' }); base(w, p, a, x, 'heal', x.steady ? 1e9 : 2.4, { update(dt) { if (p.hp <= 0) { this.dead = true; return; } if (w.host && (tk -= dt) <= 0) { tk = x.steady ? 1 : 0.4; const d = x.steady ? 1.6 : 5.5; if (p.hp < p.max) { p.hp = Math.min(p.max, p.hp + d); w.emit({ t: 'h', f: -1, to: p.id, hp: +p.hp.toFixed(1), d: -d, k: [0, 0, 0], s: [], el: 'nature', c: 0, dot: 1 }); } } } }); },
+  heal(w, p, a, x) { let tk = 0; p.play('raise', 0.5, { el: 'light' }); base(w, p, a, x, 'heal', x.steady ? 1e9 : x.at ? 0.7 : 2.4, { update(dt) { if (p.hp <= 0) { this.dead = true; return; } if (w.host && (tk -= dt) <= 0) { tk = x.steady ? 1 : 0.4; const d = x.steady ? 1.6 : 5.5; if (p.hp < p.max) { p.hp = Math.min(p.max, p.hp + d); w.emit({ t: 'h', f: -1, to: p.id, hp: +p.hp.toFixed(1), d: -d, k: [0, 0, 0], s: [], el: 'nature', c: 0, dot: 1 }); } } } }); },
   power(w, p, a, x) { buff(w, p, a, x, 'power'); }, invis(w, p, a, x) { buff(w, p, a, x, 'invis'); }, giant(w, p, a, x) { buff(w, p, a, x, 'giant'); },
   dance(w, p, a, x) { p.play('dance', 2.4); if (x.own && !p.mv) p.mv = { type: 'dance', t: 0, dur: 2, d: V(), pow: 1 }; base(w, p, a, x, 'aura', 2.2, { R: 4.5, update() { if (this.own && !this.did && this.t > 0.5) { this.did = 1; for (const q of w.bodies(p, p.pos, 5)) strikeAt(w, p, q, { ...a, dmg: 6, st: 'confuse' }, 0, V(0, 1, 0), 1, { kb: 3 }); } } }); },
   grapple(w, p, a, x) {
@@ -292,5 +313,5 @@ function units(w, p, a, x, kind, n, hp, life) {
       const g = groundAt(w, u.pos.x, u.pos.y + 1, u.pos.z, 12); if (a.fly) u.pos.y = damp(u.pos.y, Math.max(G0.pos.y + (D < 2.4 ? 0.7 : 1.9), (g ?? -99) + 0.6), 4, dt); else { u.vel.y -= 24 * dt; u.pos.y += u.vel.y * dt; if (g !== null && u.pos.y <= g) { u.pos.y = g; u.vel.y = 0; u.gr = 1; } }
       if (u.pos.y < w.map.killY) u.hp = 0; if (T && u.cd <= 0 && D < want + 0.6 && Math.abs(t1.y) < (a.shoots ? 9 : 2)) { u.cd = a.shoots ? 1.5 : 0.95; u.at = 0; if (this.own) { if (a.shoots) shot(w, p, x, u.pos.clone().setY(u.pos.y + 0.9 * sz), T, a, a.shot || 'orb', a.dmg, 0.7); else strikeAt(w, p, T, a, 0, t1.setY(0).normalize().clone(), 1, { kb: 4 + sz }); } } } if (!any || p.hp <= 0) this.dead = true;
   }, finish() { for (const u of list) if (u.hp > 0) { u.hp = 0; w.fx.unitDie(u, a); } } });
-  for (let i = 0; i < n; i++) { const g = (i / n) * 6.283 + p.yaw + 0.6, P = p.pos.clone(); P.x += Math.sin(g) * 1.7; P.z += Math.cos(g) * 1.7; if (groundAt(w, P.x, P.y + 1.5, P.z, 5) === null) P.copy(p.pos); P.y += 0.4; const u = { minion: true, i, p, eff: E, pos: P, vel: V(kind === 'clone' ? Math.sin(g) * 6 : 0, 3, 0), yaw: p.yaw, hp, size: sz, cd: 0.7 + i * 0.2, at: 9, st: {} }; list.push(u); w.fx.unitBorn(u, a); }
+  for (let i = 0; i < n; i++) { const g = (i / n) * 6.283 + p.yaw + 0.6, P = (x.at || p.pos).clone(); P.x += Math.sin(g) * 1.7; P.z += Math.cos(g) * 1.7; if (groundAt(w, P.x, P.y + 1.5, P.z, 5) === null) P.copy(p.pos); P.y += 0.4; const u = { minion: true, i, p, eff: E, pos: P, vel: V(kind === 'clone' ? Math.sin(g) * 6 : 0, 3, 0), yaw: p.yaw, hp, size: sz, cd: 0.7 + i * 0.2, at: 9, st: {} }; list.push(u); w.fx.unitBorn(u, a); }
 }

@@ -1,5 +1,6 @@
 // Ready-made ideas for the Attack Forge, one per line, grouped by theme.
 // tests/ideas.test.mjs checks that every line is understood and that no two of them play the same.
+import { MORE_SETS } from './more-ideas.js';
 const SETS = {
   'Winter and New Year': `
 throw a christmas tree that explodes into party sparks
@@ -436,7 +437,7 @@ fly a plane with machine guns
 hoverboard with a wind boost
 ride a spider that roots people
 bumper car that knocks people back
-ride a dragon that spits lava
+ride a dragon that drops lava bombs
 drive a garbage truck with a stink cloud
 ride a wheelbarrow of dynamite
 ride a dog sled and summon 3 wolves
@@ -1175,5 +1176,5 @@ snow storm then lightning punch
 fire sword slash then ice sword slash then lightning explosion
 fire aura and lightning punch barrage always`,
 };
-export const IDEAS = Object.entries(SETS).map(([name, t]) => ({ name, list: t.trim().split('\n').map((x) => x.trim()) }));
+export const IDEAS = Object.entries({ ...SETS, ...MORE_SETS }).map(([name, t]) => ({ name, list: t.trim().split('\n').map((x) => x.trim()) }));
 export const ALL_IDEAS = IDEAS.flatMap((s) => s.list);

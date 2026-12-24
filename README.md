@@ -24,15 +24,24 @@ Add `?room=anything` to the link to keep a group of friends in their own lobbies
 | Look and aim | Mouse | Right thumb |
 | Jump | Space | Jump |
 | Punch | Left click | Hit |
+| Block | Shift, Z or middle click | Block |
 | Abilities | Q or right click, then E, R, F, C, V (or 1 to 6) | Round buttons |
 
 A gamepad also works.
 
+Blocking stops most of the damage from the front and slowly wears your guard down. Raise it just before a hit lands and it is a perfect block: no damage, and whoever swung at you is stunned. A guard that runs out breaks and leaves you open for a moment.
+
 ## The attack forge
 
-It reads about 7,200 words and combines them: weapons, creatures, vehicles, elements, moves, sizes, counts and triggers. The ability menu also has 1,150 ready-made ideas to search, filter by theme and tap to use (`src/forge/ideas.js`).
+It reads about 7,400 words and combines them: weapons, creatures, vehicles, elements, moves, sizes, counts and triggers. The ability menu also has 2,150 ready-made ideas to search, filter by theme and tap to use (`src/forge/ideas.js` and `src/forge/more-ideas.js`).
 
 Some things to try: `punch barrage`, `fire arrow barrage`, `ice spike cage`, `lava spikes under them`, `fire and ice beam`, `elemental explosion`, `ice punch then hammer smash`. Hitting someone who already carries one element with another sets off a reaction: ice then fire melts, ice then a heavy hit shatters, water then lightning electrocutes, fire then wind makes a firestorm.
+
+**Hits that set something off.** `sword that spawns lightning on hit`, `every punch drops an anvil on them`, `arrow that builds a cage on hit`, `when I block teleport behind them`.
+
+**Building.** `ladder`, `ice bridge`, `build a stone tower`, `trap them in a gold cage`, `path in the sky`: 24 things to build in 11 materials. Walk into a ladder to climb it. Everything built can be smashed, and it falls apart by itself after a while.
+
+**Colours.** `blue sword`, `pink fireball`, `red and gold hammer`, `rainbow tornado`. A colour only changes how the ability looks, never how strong it is.
 
 - `dash with a fire trail`
 - `drive an ice car always and freeze people touching it`
@@ -45,14 +54,14 @@ Some things to try: `punch barrage`, `fire arrow barrage`, `ice spike cage`, `la
 
 ## Games
 
-Fight, Team fight, King of the hill, Race, Parkour, Rising tide, Keep the crown, Hot rocket, Snowball football, Gift grab, Thin ice, Melting floors.
+Fight, Team fight, King of the hill, Race, Parkour, Rising tide, Keep the crown, Hot rocket, Snowball football, Gift grab, Thin ice, Melting floors, Capture the flag, Frost tag, Power swap, Giant hunt, Bridge rush, Snowball war, Blizzard, Demolition.
 
 ## Build and test
 
 ```
 npm install
 npm run build     # writes index.html
-npm test          # forge words, all 1,150 ideas, leap heights, barrages and combos, walking after every ability, every map beatable, full bot matches
+npm test          # forge words, all 2,150 ideas, leap heights, barrages and combos, on-hit effects, blocking and building, walking after every ability, every map beatable, full bot matches
 ```
 
 `tests/dev/` has tools that need Chrome: screenshots, frame timing, memory, and a real two-browser online test (`node tests/dev/online.mjs duo 2`).

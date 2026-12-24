@@ -6,6 +6,7 @@ import { Player } from './player.js';
 import { fireBuiltin, runAct, endEffect } from './abilities.js';
 import { Bot } from './bots.js';
 import { Nav } from './nav.js';
+import { gapTo } from './builds.js';
 
 export const MATS = { snow: { hp: 26, d: 0.5 }, ice: { hp: 40, d: 0.9 }, wood: { hp: 42, d: 0.6 }, plank: { hp: 38, d: 0.6 }, brick: { hp: 70, d: 1.6 }, stone: { hp: 85, d: 2 }, metal: { hp: 130, d: 2.4 }, roof: { hp: 48, d: 0.8 }, plaster: { hp: 55, d: 1.1 }, candy: { hp: 45, d: 0.8 }, gold: { hp: 90, d: 3 }, glass: { hp: 14, d: 1 }, cloth: { hp: 20, d: 0.3 }, green: { hp: 30, d: 0.4 }, rock: { hp: 1e9, d: 3 } };
 // Hitting someone who already carries one element with another sets off a reaction.
@@ -47,7 +48,7 @@ export class World {
   }
   // ───── blocks ─────
   addBlock(d) {
-    const R = this.R, b = { id: this.blocks.length, geo: d.geo || 'box', p: V(...d.p), s: V(...d.s), q: d.q ? Q().set(...d.q) : Q(), mat: d.mat, hp: d.hp ?? MATS[d.mat].hp, anchored: !!d.anchored, alive: true, role: d.role || null, cap: d.cap || 0, tint: d.tint, dir: d.dir, pow: d.pow, noNav: d.noNav, lock: d.lock, nb: [], timer: 0, tag: d.tag };
+    const R = this.R, b = { id: this.blocks.length, geo: d.geo || 'box', p: V(...d.p), s: V(...d.s), q: d.q ? Q().set(...d.q) : Q(), mat: d.mat, hp: d.hp ?? MATS[d.mat].hp, anchored: !!d.anchored, alive: true, role: d.role || null, cap: d.cap || 0, tint: d.tint, dir: d.dir, pow: d.pow, noNav: d.noNav, lock: d.lock, nb: [], timer: 0, tag: d.tag, pts: d.pts };
     b.max = b.hp;
     const s = b.s, c = b.geo === 'box' || b.geo === 'gift' ? R.ColliderDesc.cuboid(s.x / 2, s.y / 2, s.z / 2) : b.geo === 'ball' ? R.ColliderDesc.ball(s.x / 2) : b.geo === 'pine' ? R.ColliderDesc.cone(s.y / 2, s.x * 0.36) : R.ColliderDesc.cylinder(s.y / 2, s.x / 2);
     c.setTranslation(b.p.x, b.p.y, b.p.z).setRotation(b.q).setFriction(0.6).setCollisionGroups(G.static);
@@ -80,8 +81,8 @@ export class World {
       b.hp -= power * (1 - 0.6 * d / r);
       if (b.hp <= 0) ids.push(b.id); else this.fx.crack(b, b.hp / b.max);
     }
-    for (const w of this.walls) if (w.hp > 0 && w.p.distanceTo(c) < r + 1) { w.hp -= power; }
-    if (ids.length) this.emit({ t: 'brk', b: ids, c: [c.x, c.y, c.z], f: Math.min(14, 3 + power * 0.06) });
+    const by = this.cur, W = []; for (const w of this.walls) if (w.hp > 0 && w.by !== by && gapTo(w, c) < r) W.push([w.id, w.i]); if (W.length) this.emit({ t: 'wh', w: W, d: Math.round(power) }); // your own hits never break what you built
+    if (ids.length) this.emit({ t: 'brk', p: by ? by.id : -1, b: ids, c: [c.x, c.y, c.z], f: Math.min(14, 3 + power * 0.06) });
   }
   breakBlocks(ids, c, f, fall) {
     const hit = [], hold = this.mode && this.mode.noRebuild && this.mode.noRebuild();
@@ -96,7 +97,7 @@ export class World {
       for (let i = 0; i < comp.length; i++) { if (comp[i].anchored) ok = true; for (const n of comp[i].nb) if (n.alive && !seen.has(n)) { seen.add(n); comp.push(n); } }
       if (!ok) for (const b of comp) if (!b.lock) kill(b, true);
     }
-    this.fx.broke(hit, c, f);
+    this.fx.broke(hit, c, f); return hit;
   }
   shatter(b, c, f, whole) {
     if (!this.maxDebris) return;
@@ -165,7 +166,7 @@ export class World {
   hurt(p, q, h) { // called on the attacker's machine
     if (q.minion) { this.emit({ t: 'mh', e: q.eff.id, i: q.i, d: h.dmg }); return; }
     const k = h.kb || 0, d = h.dir || v1.set(0, 0, 0);
-    const ev = { t: 'hq', f: p ? p.id : -1, to: q.id, d: h.dmg, k: [+(d.x * k).toFixed(2), +((d.y * k) + (h.up ?? k * 0.45)).toFixed(2), +(d.z * k).toFixed(2)], s: h.st || 0, s2: h.st2 || 0, el: h.el || 'phys', c: h.crit ? 1 : 0 };
+    const ev = { t: 'hq', f: p ? p.id : -1, to: q.id, d: h.dmg, k: [+(d.x * k).toFixed(2), +((d.y * k) + (h.up ?? k * 0.45)).toFixed(2), +(d.z * k).toFixed(2)], s: h.st || 0, s2: h.st2 || 0, el: h.el || 'phys', c: h.crit ? 1 : 0, ...(h.pc !== undefined ? { pc: h.pc } : {}) };
     if (this.host) this.judge(ev); else this.send(ev);
   }
   judge(ev) {
@@ -174,7 +175,14 @@ export class World {
     let d = ev.d, k = ev.k, s = [ev.s, ev.s2].filter(Boolean); if (!Number.isFinite(d)) return;
     if (p) { if (p.st.power) d *= 1.35; if (p.st.shrink) d *= 0.6; if (p.scale > 1.2) d *= 1.2; }
     if (q.st.weaken) d *= 1.3;
-    const rx = p && p !== q && d >= 1 && this.time > (q.rxT || 0) && react(q.st, ev.el); if (rx) { q.rxT = this.time + 0.9; d = d * rx.mul + rx.add; if (rx.up) k = [k[0] * 1.15, k[1] + rx.up, k[2] * 1.15]; if (rx.st) s.push(rx.st); }
+    let bl = 0; if (q.blk && q.guard > 0) { // a raised guard stops what comes from the front
+      const dx = p ? p.pos.x - q.pos.x : -k[0], dz = p ? p.pos.z - q.pos.z : -k[2], L = Math.hypot(dx, dz) || 1, f = (dx * Math.sin(q.aimYaw) + dz * Math.cos(q.aimYaw)) / L;
+      if (f > 0 || L < 0.7) {
+        if (q.blk.fresh && q.blk.t < 0.24) { bl = 2; d = 0; k = [0, 0, 0]; s = []; if (!q.blk.did) { q.blk.did = 1; q.guard = Math.min(100, q.guard + 15); if (p && p !== q && p.hp > 0 && L < 4.8 && !(p.safe > 0)) this.stagger(q, p, dx / L, dz / L); } }
+        else { q.guard -= 8 + d * 1.15; if (q.guard > 0) { bl = 1; d *= 0.18; k = k.map((x) => x * 0.3); s = s.filter((x) => !HARD.has(x) && x !== 'knock' && x !== 'launch' && x !== 'pull'); } else { bl = 3; q.guard = 0; d *= 0.6; s = ['stun']; q.immune = 0; } }
+      }
+    }
+    const rx = !bl && p && p !== q && d >= 1 && this.time > (q.rxT || 0) && react(q.st, ev.el); if (rx) { q.rxT = this.time + 0.9; d = d * rx.mul + rx.add; if (rx.up) k = [k[0] * 1.15, k[1] + rx.up, k[2] * 1.15]; if (rx.st) s.push(rx.st); }
     if (q.st.shield) { d *= 0.25; k = k.map((x) => x * 0.35); s = []; }
     if (q.scale > 1.2) k = k.map((x) => x * 0.6);
     if (this.mode && this.mode.dmgScale !== undefined) d *= this.mode.dmgScale;
@@ -183,10 +191,12 @@ export class World {
     if (s.includes('knock')) k = k.map((x) => x * 1.25); if (s.includes('launch')) k[1] += 5; if (s.includes('pull')) k = [-k[0] * 0.8, Math.abs(k[1]), -k[2] * 0.8];
     { const m = Math.hypot(...k), f = 0.84 * Math.min(1, 17 / (m * 0.84 || 1)); k = k.map((x) => x * f * (this.mode && this.mode.kbScale || 1)); }
     q.hp = Math.max(0, q.hp - d); if (p && p !== q) { q.lastBy = p.id; q.lastAt = this.time; if (s.includes('drain') && p.hp > 0) p.hp = Math.min(p.max, p.hp + d * 0.45); }
-    if (this.mode && this.mode.onHit) this.mode.onHit(q, p, d);
-    this.emit({ t: 'h', f: ev.f, to: q.id, hp: +q.hp.toFixed(1), d: +d.toFixed(1), k: k.map((x) => +x.toFixed(2)), s: s.filter((x) => ST_TIME[x]), el: ev.el, c: ev.c, fh: p ? +p.hp.toFixed(1) : 0, ...(rx ? { rx: rx.id, cl: rx.clear } : {}) });
+    if (this.mode && this.mode.onHit) this.mode.onHit(q, p, d, bl);
+    this.emit({ t: 'h', f: ev.f, to: q.id, hp: +q.hp.toFixed(1), d: +d.toFixed(1), k: k.map((x) => +x.toFixed(2)), s: s.filter((x) => ST_TIME[x]), el: ev.el, c: ev.c, ...(ev.pc !== undefined ? { pc: ev.pc } : {}), fh: p ? +p.hp.toFixed(1) : 0, ...(bl ? { bl, gd: Math.round(q.guard) } : {}), ...(rx ? { rx: rx.id, cl: rx.clear } : {}) });
     if (q.hp <= 0) this.ko(q, p);
   }
+  /** Whoever swings into a perfect block is thrown off balance. */
+  stagger(q, p, x, z) { const s = this.time > (p.immune || 0) ? ['stun'] : []; if (s.length) p.immune = this.time + ST_TIME.stun + 2.5; this.emit({ t: 'h', f: q.id, to: p.id, hp: +p.hp.toFixed(1), d: 0, k: [+(x * 7).toFixed(2), 2.5, +(z * 7).toFixed(2)], s, el: 'phys', c: 0, pa: 1, fh: +q.hp.toFixed(1) }); }
   ko(q, by, why = '') { // host only
     if (q.koed || q.out) return; q.koed = true; q.hp = 0;
     const p = by && by !== q ? by : this.time - (q.lastAt ?? -99) < 6 ? this.players[q.lastBy] : null;
@@ -199,9 +209,10 @@ export class World {
   recv(ev) {
     const p = this.players[ev.p];
     switch (ev.t) {
-      case 'brk': this.breakBlocks(ev.b, V(...ev.c), ev.f); break;
+      case 'brk': { const L = this.breakBlocks(ev.b, V(...ev.c), ev.f); if (L && this.mode && this.mode.onBreak && this.host) this.mode.onBreak(p, L); break; }
+      case 'wh': for (const [id, i] of ev.w) { const q = this.walls.find((x) => x.id === id && x.i === i); if (q) { q.hp -= ev.d; if (q.hp > 0) this.fx.pieceHit(q); } } break;
       case 'hq': if (this.host) this.judge(ev); break;
-      case 'h': { const q = this.players[ev.to], f = this.players[ev.f]; if (!q) break; q.hp = ev.hp; if (f && ev.fh) f.hp = ev.fh; q.hit(ev, f); if (f && f.controlled && f !== q) f.trigger('onhit'); break; }
+      case 'h': { const q = this.players[ev.to], f = this.players[ev.f]; if (!q) break; q.hp = ev.hp; if (f && ev.fh) f.hp = ev.fh; q.hit(ev, f); if (f && f.controlled && f !== q && ev.d > 0 && !ev.pa) f.trigger('onhit', q); break; }
       case 'ko': { if (!p) break; p.hp = 0; p.koed = true; p.koT = this.time; p.drop({ x: 0, y: 3, z: 0 }); this.fx.ko(p, this.players[ev.by], ev.w); const k = this.players[ev.by]; if (k) { k.kos++; if (k.controlled) k.trigger('kill'); } break; }
       case 'rs': if (p) { const o = V(...ev.o); this.mend(o, 3); p.spawnAt(o, ev.y); } break;
       case 'act': if (p) runAct(this, p, ev); break;
@@ -225,10 +236,10 @@ export class World {
     this.time += dt; if (this.live) this.t += dt;
     for (let i = this.later.length - 1; i >= 0; i--) if (this.later[i][0] <= this.time) this.later.splice(i, 1)[0][1]();
     this.stepMovers(dt);
-    for (const p of this.players) { if (p.brain && (this.live || this.sandbox)) p.brain.update(dt); p.step(dt); }
+    for (const p of this.players) { if (p.brain && (this.live || this.sandbox)) p.brain.update(dt); this.cur = p; p.step(dt); }
     this.minions.length = 0; for (const e of this.effects) if (e.units) for (const u of e.units) if (u.hp > 0) this.minions.push(u);
-    for (let i = this.effects.length - 1; i >= 0; i--) { const e = this.effects[i]; e.t += dt; if (!e.dead) e.update(dt); if (e.dead || e.t > e.life) { e.dead = true; if (e.finish) e.finish(); this.fx.detach(e); this.effects.splice(i, 1); } }
-    this.stepBlocks(dt);
+    for (let i = this.effects.length - 1; i >= 0; i--) { const e = this.effects[i]; e.t += dt; this.cur = e.p; if (!e.dead) e.update(dt); if (e.dead || e.t > e.life) { e.dead = true; if (e.finish) e.finish(); this.fx.detach(e); this.effects.splice(i, 1); } }
+    this.cur = null; this.stepBlocks(dt);
     if (this.host) this.hostStep(dt);
     if (this.mode) this.mode.tick(dt);
     this.phys.step();
@@ -238,7 +249,7 @@ export class World {
     for (const q of this.players) {
       if (q.hp <= 0 || q.out) continue;
       for (const k in HOT) if (q.st[k]) { q.dot = (q.dot || 0) + HOT[k][0] * dt; }
-      if (q.dot >= 1.5 && (this.live || this.sandbox)) { const d = q.dot * (this.mode && this.mode.dmgScale !== undefined ? this.mode.dmgScale : 1); q.dot = 0; q.hp = Math.max(0, q.hp - d); this.emit({ t: 'h', f: -1, to: q.id, hp: +q.hp.toFixed(1), d: +d.toFixed(1), k: [0, 0, 0], s: [], el: q.st.burn ? 'fire' : q.st.poison ? 'poison' : 'blood', c: 0, dot: 1 }); if (q.hp <= 0) this.ko(q, null); }
+      if (q.dot >= 1.5 && (this.live || this.sandbox)) { const d = q.dot * (this.mode && this.mode.dmgScale !== undefined ? this.mode.dmgScale : 1), cold = q.cold; q.dot = 0; q.hp = Math.max(0, q.hp - d); this.emit({ t: 'h', f: -1, to: q.id, hp: +q.hp.toFixed(1), d: +d.toFixed(1), k: [0, 0, 0], s: [], el: q.st.burn ? 'fire' : q.st.poison ? 'poison' : q.cold ? 'ice' : 'blood', c: 0, dot: 1 }); if (cold) q.cold = 0; if (q.hp <= 0) this.ko(q, null); }
       if (q.pos.y < this.map.killY) { this.fx.splash && this.fx.splash(q.pos); this.ko(q, null, 'fell'); }
     }
   }

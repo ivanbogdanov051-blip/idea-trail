@@ -12,7 +12,7 @@ export class Player {
   constructor(w, s, i) {
     Object.assign(this, { w, id: i, name: s.name, look: color(s.look ?? i), team: s.team || 0, bot: !!s.bot, controlled: !!s.controlled, me: !!s.me, specs: s.specs || [], skill: s.skill ?? 0.6 });
     this.pos = V(); this.vel = V(); this.yaw = 0; this.aimYaw = 0; this.aimPitch = 0; this.max = 100; this.hp = 100; this.scale = 1; this.kos = 0; this.score = 0; this.out = false;
-    this.in = { x: 0, z: 0, jump: false, punch: false, ab: [] }; this.prevAb = []; this.st = {}; this.cd = this.specs.map(() => 0); this.passT = this.specs.map((_, k) => 1 + k * 0.4); this.on = this.specs.map(() => false);
+    this.in = { x: 0, z: 0, jump: false, punch: false, block: false, ab: [] }; this.guard = 100; this.blk = null; this.gRest = 0; this.offT = -9; this.prevAb = []; this.st = {}; this.cd = this.specs.map(() => 0); this.passT = this.specs.map((_, k) => 1 + k * 0.4); this.on = this.specs.map(() => false);
     this.anim = { n: 'idle', t: 0, d: 1 }; this.flinch = V(); this.rand = rng(i * 7919 + w.seed); this.inst = []; this.buf = [];
     this.skel = new Skeleton(); this.ground = false; this.coy = 0; this.jb = 0; this.combo = 0; this.pcd = 0; this.air = 0; this.safe = 0;
     const R = w.R, bd = (this.controlled ? R.RigidBodyDesc.dynamic().lockRotations() : R.RigidBodyDesc.kinematicPositionBased()).setCanSleep(false).setCcdEnabled(true);
@@ -24,15 +24,21 @@ export class Player {
   eye(out = V()) { return out.copy(this.pos).setY(this.pos.y + 1.5 * this.scale); }
   spawnAt(pos, yaw) {
     if (this.rag) { this.rag.free(); this.rag = null; }
-    this.pos.copy(pos); this.vel.set(0, 0, 0); this.yaw = this.aimYaw = yaw; this.aimPitch = 0; this.hp = this.max; this.koed = false; this.out = false; this.st = {}; this.safe = 1.6; this.mv = null; this.charging = null; this.inst.length = 0; this.dot = 0; this.scale = 1; this.buf.length = 0; this.getup = 0;
+    this.pos.copy(pos); this.vel.set(0, 0, 0); this.yaw = this.aimYaw = yaw; this.aimPitch = 0; this.hp = this.max; this.koed = false; this.out = false; this.st = {}; this.safe = 1.6; this.mv = null; this.charging = null; this.inst.length = 0; this.dot = 0; this.scale = 1; this.guard = 100; this.blk = null; this.lad = null; this.buf.length = 0; this.getup = 0;
     this.body.setEnabled(true); this.col.setEnabled(true); this.body.setTranslation({ x: pos.x, y: pos.y + 1.05, z: pos.z }, true); if (this.controlled) this.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
     this.w.fx.spawn(this); this.started = false;
   }
-  play(n, d = 0.5, x) { this.anim = { n, t: 0, d, ...x }; }
+  /** Swap the whole set of abilities in the middle of a round. */
+  setSpecs(L) { for (const i of this.inst) endInstance(this.w, this, i); this.inst.length = 0; this.stopMove(); this.charging = null; this.beam = null; this.toggled = {}; this.specs = L; this.cd = L.map(() => 0); this.passT = L.map((_, k) => 1 + k * 0.4); this.prevAb.length = 0; this.in.ab.length = 0; }
+  /** Raise or drop the guard. Raising it just before a hit is a perfect block. */
+  setBlock(on) { if (on && !this.blk) this.blk = { t: 0, fresh: this.w.time - this.offT > 0.55 }; else if (!on && this.blk) { this.blk = null; this.offT = this.w.time; } }
+  play(n, d = 0.5, x) { if (this.quiet) return; this.anim = { n, t: 0, d, ...x }; }
   addStatus(s, d) { if (s === 'power' || s === 'invis' || s === 'shield' || s === 'speed' || s === 'giant' || s === 'float') { this.st[s] = Math.max(this.st[s] || 0, d); if (s === 'giant') this.big = 1.7; } else if (ST_TIME[s]) this.st[s] = Math.max(this.st[s] || 0, d ?? ST_TIME[s]); }
   hit(ev, from) {
     this.w.fx.hit(this, ev, from);
-    if (ev.dot) return;
+    if (ev.dot) return; if (ev.gd !== undefined) { this.guard = ev.gd; this.gRest = 0.9; }
+    if (ev.bl === 1 || ev.bl === 2) { this.w.fx.block(this, ev.bl, from); if (this.controlled) { if (ev.bl === 1) { this.vel.x += ev.k[0]; this.vel.z += ev.k[2]; this.kbT = 0.12; this.started = false; } this.trigger('block', from); } return; }
+    if (ev.bl === 3) { this.setBlock(false); this.w.fx.block(this, 3, from); }
     this.flinch.set(ev.k[0], 0, ev.k[2]).multiplyScalar(0.12); this.hurtT = 0;
     if (ev.rx) { delete this.st[ev.cl]; if (ev.cl === 'freeze') this.w.fx.thaw(this); this.w.fx.react(this, ev, from); }
     for (const s of ev.s) this.addStatus(s);
@@ -46,7 +52,7 @@ export class Player {
   }
   /** Go limp: hand the body over to physics. */
   knock(imp, min = 1) {
-    if (this.rag || this.out) return; this.stopMove(); this.charging = null;
+    if (this.rag || this.out) return; this.stopMove(); this.setBlock(false); this.lad = null; this.charging = null;
     this.rag = new Ragdoll(this.w, this, imp); this.ragMin = min; this.col.setEnabled(false); if (this.controlled) this.body.setLinvel({ x: 0, y: 0, z: 0 }, true); this.w.fx.limp(this);
   }
   drop(imp) { if (!this.rag) { const o = this.out; this.out = false; this.knock(imp, 99); this.out = o; } else this.ragMin = 99; for (const i of this.inst) endInstance(this.w, this, i); this.inst.length = 0; this.st = {}; }
@@ -57,13 +63,13 @@ export class Player {
     r.free(); this.rag = null; this.col.setEnabled(true); this.body.setTranslation({ x: this.pos.x, y: this.pos.y + 1.05, z: this.pos.z }, true); this.ground = false; this.safe = Math.max(this.safe, 0.35);
   }
   stopMove() { if (this.mv) { const m = this.mv; this.mv = null; if (m.inst) endInstance(this.w, this, m.inst, true); } }
-  trigger(ev) { if (!this.controlled || this.hp <= 0) return; this.specs.forEach((s, i) => { if (s.trigger === ev && this.cd[i] <= 0) castStart(this.w, this, i, true); }); }
+  trigger(ev, at) { if (!this.controlled || this.hp <= 0) return; this.specs.forEach((s, i) => { if (s.trigger === ev && this.cd[i] <= 0) castStart(this.w, this, i, true, at); }); }
   mvAnim(m, d, s) { this.w.fx.move(this, m, d, s); this.play({ dash: 'dash', leap: 'leap', roll: 'roll', slam: 'slam', spin: 'spin', slide: 'slide', blink: 'cast', fly: 'fly', dance: 'dance', grapple: 'grapple', slamhit: 'land' }[m] || 'idle', d || 0.4); }
 
   step(dt) {
     for (const k in this.st) if ((this.st[k] -= dt) <= 0) { delete this.st[k]; if (k === 'giant') this.big = 0; if (k === 'freeze') this.w.fx.thaw(this); }
     if (this.safe > 0) this.safe -= dt; if (this.getup > 0) this.getup -= dt; this.anim.t += dt;
-    if (this.charging) this.charging.t += dt;
+    if (this.charging) this.charging.t += dt; if (this.blk) { this.blk.t += dt; this.guard = Math.max(0, this.guard - 8 * dt); this.gRest = 0.7; } else if (this.gRest > 0) this.gRest -= dt; else this.guard = Math.min(100, this.guard + 30 * dt);
     const ts = (this.st.shrink ? 0.55 : 1) * (this.big || 1); this.scale = damp(this.scale, ts, 6, dt);
     if (!this.controlled) return this.remote(dt);
     for (let i = 0; i < this.cd.length; i++) if (this.cd[i] > 0) this.cd[i] -= dt; if (this.pcd > 0) this.pcd -= dt;
@@ -83,6 +89,7 @@ export class Player {
     const frozen = this.st.freeze || this.st.stun || !w.live && !w.sandbox, rooted = frozen || this.st.root;
     let ix = frozen ? 0 : I.x, iz = frozen ? 0 : I.z; if (this.st.confuse) { ix = -ix; iz = -iz; } if (rooted) ix = iz = 0;
     const il = Math.hypot(ix, iz); if (il > 1) { ix /= il; iz /= il; }
+    if (this.guard <= 0) this.tired = true; else if (this.guard > 30) this.tired = false; this.setBlock(!!I.block && !frozen && !this.tired && !this.mv && !this.beam && !this.charging && !this.climb && !this.lad && !I.punch && !I.ab.some(Boolean) && !(this.anim.face && this.anim.t < this.anim.d * 0.6));
     // feel for the ground
     if (this.jg > 0) this.jg -= dt; if (this.kbT > 0) this.kbT -= dt;
     const was = this.ground, plat = c.set(0, 0, 0); let gy = -1e9, nrm = null, on = null;
@@ -94,7 +101,7 @@ export class Player {
     if (this.ground && on && on.mover) { w.moverVel(on.mover, a.set(this.pos.x, gy, this.pos.z), dt, plat); this.plat = this.plat || V(); this.plat.copy(plat); } else if (this.plat && !this.ground) { if (was) { this.vel.x += this.plat.x; this.vel.z += this.plat.z; } this.plat = null; }
     if (this.ground) { if (!was) { this.land(wasV); } this.coy = 0.11; this.air = 0; } else { this.coy -= dt; this.air += dt; }
     // speed
-    const ride = this.mount; let sp = RUN * (this.st.slow ? 0.55 : 1) * (this.st.speed ? 1.55 : 1) * (this.st.shrink ? 0.85 : 1) * (this.scale > 1.3 ? 1.12 : 1) * (ride ? ride.speed : 1) * (this.charging ? 0.75 : 1);
+    const ride = this.mount; let sp = RUN * (this.st.slow ? 0.55 : 1) * (this.st.speed ? 1.55 : 1) * (this.st.shrink ? 0.85 : 1) * (this.scale > 1.3 ? 1.12 : 1) * (ride ? ride.speed : 1) * (this.charging ? 0.75 : 1) * (this.blk ? 0.48 : 1);
     if (this.w.mode && this.w.mode.speedOf) sp *= this.w.mode.speedOf(this);
     const h = Math.hypot(this.vel.x, this.vel.z); let acc = this.ground ? (slip ? 17 : ride ? 34 : 75) : ride ? 20 : 30; if (this.kbT > 0) acc *= 0.12;
     const tx = ix * sp, tz = iz * sp;
@@ -113,6 +120,7 @@ export class Player {
     if (!this.ground && !this.mv && il > 0.3 && this.vel.y < 4.5 && !this.climb) { const L = Math.hypot(ix, iz), dx = ix / L, dz = iz / L, f = w.ray({ x: this.pos.x, y: this.pos.y + 0.75, z: this.pos.z }, { x: dx, y: 0, z: dz }, 0.75, G.qStatic) || w.ray({ x: this.pos.x, y: this.pos.y + 0.15, z: this.pos.z }, { x: dx, y: 0, z: dz }, 0.75, G.qStatic);
       if (f && Math.abs(f.n.y) < 0.4) { const px = this.pos.x + dx * (f.d + 0.32), pz = this.pos.z + dz * (f.d + 0.32), g = w.ray({ x: px, y: this.pos.y + 1.95, z: pz }, DOWN, 1.75, G.qStatic); if (g && g.d > 0.02 && g.n.y > 0.7 && !w.ray({ x: this.pos.x, y: this.pos.y + 1.1, z: this.pos.z }, { x: 0, y: 1, z: 0 }, Math.max(0.1, 2.35 - g.d), G.qStatic)) { this.climb = { t: 0, y: this.pos.y + 1.95 - g.d, x: dx, z: dz }; this.play('climb', 0.42); } } }
     if (this.climb) { const k = this.climb; k.t += dt; if (this.pos.y < k.y + 0.02 && k.t < 0.6) { this.vel.set(k.x * 0.6, 6.4, k.z * 0.6); grav = 0; } else { this.vel.set(k.x * 4.2, 1.2, k.z * 4.2); if (k.t > 0.5 || this.pos.y >= k.y) { if ((k.o = (k.o || 0) + dt) > 0.12) this.climb = null; } } this.ground = false; }
+    grav = this.ladder(ix, iz, il, dt, grav);
     if (this.mv) { this.climb = null; grav = this.stepMove(dt, grav); }
     if (this.st.freeze) { this.vel.x *= 0.9; this.vel.z *= 0.9; }
     // write to physics
@@ -121,13 +129,24 @@ export class Player {
     this.body.setLinvel({ x: this.vel.x + (this.ground ? plat.x : 0), y: vy, z: this.vel.z + (this.ground ? plat.z : 0) }, true); this.vx = this.ground ? plat.x : 0;
     if (this.ground && plat.lengthSq() > 0) this.started = false;
     // facing and ability input
-    const act = this.anim.t < this.anim.d && this.anim.face; if (act || this.charging || this.beam) this.yaw = dampA(this.yaw, this.aimYaw, 22, dt); else if (il > 0.15) this.yaw = dampA(this.yaw, Math.atan2(ix, iz), ride ? 7 : 13, dt);
+    const act = this.anim.t < this.anim.d && this.anim.face; if (act || this.charging || this.beam || this.blk) this.yaw = dampA(this.yaw, this.aimYaw, 22, dt); else if (il > 0.15) this.yaw = dampA(this.yaw, Math.atan2(ix, iz), ride ? 7 : 13, dt);
     if (!frozen) {
       if (I.punch && this.pcd <= 0 && !this.mv && !this.beam) { this.pcd = this.combo === 2 ? 0.62 : 0.36; w.emit({ t: 'punch', p: this.id, c: this.combo, y: this.aimYaw }); this.combo = w.time - (this.lastP || 0) < 1.1 ? (this.combo + 1) % 3 : 1; this.lastP = w.time; }
       for (let i = 0; i < this.specs.length; i++) { const d = !!I.ab[i], q = !!this.prevAb[i]; if (d && !q) castStart(w, this, i); else if (!d && q) castEnd(w, this, i); this.prevAb[i] = d; }
       this.passives(dt);
     } else this.prevAb.length = 0;
     this.pushMovers(dt);
+  }
+  /** Push into a ladder to climb it, let go of the stick to hang on, push away or jump to let go. */
+  ladder(ix, iz, il, dt, grav) {
+    const w = this.w, was = this.lad; this.lad = null; if (this.mv || this.climb || this.ladT > 0 && (this.ladT -= dt) > 0) return grav; if (!w.walls.length) return grav;
+    for (const q of w.walls) {
+      if (q.role !== 'ladder' || q.up < 0.5) continue; const dx = this.pos.x - q.c.x, dz = this.pos.z - q.c.z, dn = dx * q.nx + dz * q.nz, ds = dx * q.nz - dz * q.nx, top = q.c.y + q.e.y, bot = q.c.y - q.e.y; if (Math.abs(dn) > 0.8 || Math.abs(ds) > 0.8 || this.pos.y < bot - 0.9 || this.pos.y > top + 0.05) continue;
+      const s = dn > 0 ? 1 : -1, in_ = -(ix * q.nx + iz * q.nz) * s; if (il > 0.2 && in_ < -0.3 || !was && (il < 0.2 || in_ < 0.35)) continue; if (was && this.jb > 0) { this.jb = 0; this.vel.set(q.nx * s * 6, 7.5, q.nz * s * 6); this.ladT = 0.35; w.fx.jump(this); this.ground = false; this.jg = 0.15; this.started = false; return grav; }
+      if (this.pos.y > top - 0.35 && in_ > 0) { this.climb = { t: 0, y: top, x: -q.nx * s, z: -q.nz * s }; this.play('climb', 0.42); this.ladT = 0.3; return grav; }
+      this.lad = q; this.ground = false; this.jg = 0.08; this.vel.set(-q.nx * s * 1.2 - ds * q.nz * 3, il < 0.2 ? 0 : 5.6, -q.nz * s * 1.2 + ds * q.nx * 3); this.started = false; return 0;
+    }
+    return grav;
   }
   passives(dt) {
     this.specs.forEach((s, i) => {
@@ -168,7 +187,7 @@ export class Player {
     } else if (this.rag) { const c0 = this.rag.pelvis(); this.pos.set(c0.x, c0.y - 0.35, c0.z); }
     this.body.setNextKinematicTranslation({ x: this.pos.x, y: this.pos.y + 1.05, z: this.pos.z });
   }
-  pack() { const r = (x) => Math.round(x * 100) / 100, v = this.vel; return [this.id, r(this.pos.x), r(this.pos.y), r(this.pos.z), r(v.x), r(v.y), r(v.z), r(this.yaw), r(this.aimYaw), r(this.aimPitch), (this.ground ? 1 : 0) | (this.rag ? 2 : 0) | (this.climb ? 4 : 0)]; }
-  unpack(s, t) { this.buf.push({ t, x: s[1], y: s[2], z: s[3], vx: s[4], vy: s[5], vz: s[6], yaw: s[7], ay: s[8], ap: s[9], f: s[10] }); if (this.buf.length > 20) this.buf.shift(); }
+  pack() { const r = (x) => Math.round(x * 100) / 100, v = this.vel; return [this.id, r(this.pos.x), r(this.pos.y), r(this.pos.z), r(v.x), r(v.y), r(v.z), r(this.yaw), r(this.aimYaw), r(this.aimPitch), (this.ground ? 1 : 0) | (this.rag ? 2 : 0) | (this.climb ? 4 : 0) | (this.lad ? 8 : 0) | (this.blk ? 16 : 0)]; }
+  unpack(s, t) { this.setBlock(!!(s[10] & 16)); this.lad = s[10] & 8 ? this.lad || {} : null; this.buf.push({ t, x: s[1], y: s[2], z: s[3], vx: s[4], vy: s[5], vz: s[6], yaw: s[7], ay: s[8], ap: s[9], f: s[10] }); if (this.buf.length > 20) this.buf.shift(); }
   post() { if (this.controlled && !this.rag && this.alive) { const t = this.body.translation(); this.pos.set(t.x, t.y - 1.05, t.z); } if (this.out && this.col.isEnabled()) this.col.setEnabled(false); }
 }

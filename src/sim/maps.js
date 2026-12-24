@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { rng, V, clamp } from './util.js';
 const qy = (yaw, pitch = 0, roll = 0) => { const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, yaw, roll, 'YXZ')); return [q.x, q.y, q.z, q.w]; };
-class Builder {
+export class Builder {
   constructor(seed, o) { this.r = rng(seed); this.m = { seed, blocks: [], movers: [], spawns: [], goals: [], checks: [], lamps: [], strings: [], signs: [], killY: -9, water: -8, theme: 'night', rebuild: 9, ...o }; }
   /** Box by centre x/z and bottom y. */
   box(x, y, z, sx, sy, sz, mat, o = {}) { const { yaw = 0, pitch = 0, roll = 0, ...x2 } = o; this.m.blocks.push({ p: [x, y + sy / 2, z], s: [sx, sy, sz], mat, q: yaw || pitch || roll ? qy(yaw, pitch, roll) : undefined, ...x2 }); return this.m.blocks.at(-1); }
@@ -30,7 +30,7 @@ class Builder {
   spawn(x, y, z, yaw = 0, team = 0) { this.m.spawns.push({ x, y, z, yaw, team }); }
   done() { const m = this.m, b = { minX: 1e9, maxX: -1e9, minY: 1e9, maxY: -1e9, minZ: 1e9, maxZ: -1e9 }; for (const k of m.blocks) { const h = Math.hypot(k.s[0], k.s[2]) / 2, e = k.q ? h : 0; const ex = e || k.s[0] / 2, ez = e || k.s[2] / 2; b.minX = Math.min(b.minX, k.p[0] - ex); b.maxX = Math.max(b.maxX, k.p[0] + ex); b.minZ = Math.min(b.minZ, k.p[2] - ez); b.maxZ = Math.max(b.maxZ, k.p[2] + ez); b.minY = Math.min(b.minY, k.p[1] - k.s[1] / 2); b.maxY = Math.max(b.maxY, k.p[1] + k.s[1] / 2); } m.bounds = b; return m; }
 }
-const T = 0.02, ring = (n, r, f, o = 0) => { for (let i = 0; i < n; i++) { const a = i / n * 6.2832 + o; f(Math.sin(a) * r, Math.cos(a) * r, a, i); } };
+export const T = 0.02, ring = (n, r, f, o = 0) => { for (let i = 0; i < n; i++) { const a = i / n * 6.2832 + o; f(Math.sin(a) * r, Math.cos(a) * r, a, i); } };
 
 export const MAPS = {
   market(seed) {

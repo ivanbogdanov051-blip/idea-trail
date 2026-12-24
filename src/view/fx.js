@@ -9,7 +9,13 @@ const BLEND = { transparent: true, depthWrite: false, blending: THREE.CustomBlen
 // Drawn straight to the screen (Low quality) there is no headroom above white, so bright colours are scaled down whole, keeping their hue, and cover what is behind them.
 const TAIL = '\n#ifdef TONE_MAPPING\n { float mx = max(gl_FragColor.r, max(gl_FragColor.g, gl_FragColor.b)); gl_FragColor.rgb *= .92 / max(.92, mx); vec3 cc = gl_FragColor.rgb; float gy = dot(cc, vec3(.3,.5,.2)); gl_FragColor.rgb = max(vec3(0.), mix(vec3(gy), cc, 1.25)); gl_FragColor.a = max(gl_FragColor.a, min(1., mx) * .8); }\n#endif\n#include <colorspace_fragment>\n';
 const NOISE = 'float h2(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);} float n2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y);} float fbm(vec2 p){return .55*n2(p)+.3*n2(p*2.1+5.)+.15*n2(p*4.3+9.);}';
-export const elc = (el) => { const e = ELEMENTS[el] || ELEMENTS.phys; return el === 'phys' ? [0xfff0d0, 0xffb45a] : [e.col, e.col2]; };
+/** A colour named in the idea recolours everything that ability draws. Set around each call, so effects need not know. */
+let INK = null; const H0 = new THREE.Color();
+export const ink = (a) => (INK = a && a.pc !== undefined ? a : null);
+export const hue = (h, l = 0.56) => H0.setHSL(((h % 1) + 1) % 1, 0.95, l).getHex();
+const lift = (c) => { H0.set(c); const l = H0.r * 0.3 + H0.g * 0.59 + H0.b * 0.11; return H0.lerp(C1.set(l > 0.6 ? 0xffffff : l < 0.02 ? 0x7a5cff : 0xffffff), l > 0.6 ? 0.6 : 0.42).getHex(); };
+const inks = (a) => { if (a.pc === -1) { const h = performance.now() * 0.0005 + Math.random() * 0.4; return [hue(h), hue(h + 0.16, 0.7)]; } return a.ks || Object.defineProperty(a, 'ks', { enumerable: false, configurable: true, value: [a.pc, a.pc2 !== undefined && a.pc2 !== -1 ? a.pc2 : lift(a.pc)] }).ks; };
+export const elc = (el) => { if (INK) return inks(INK); const e = ELEMENTS[el] || ELEMENTS.phys; return el === 'phys' ? [0xfff0d0, 0xffb45a] : [e.col, e.col2]; };
 
 // def: sprite s, size z, grow g, life l, additive a, gravity y, drag d, opacity o, spin w, stretch t, colour 0/1/2 (main, second, white) or hex
 const D = (s, z, l, a, y, d, x = {}) => ({ s, z, l, a, y, d, g: 0.4, o: 1, w: 2, t: 0, c: 0, ...x });
@@ -24,6 +30,7 @@ export const MIX = {
 };
 const DUST = puff(0xeef4fb, 0.55, 0.5), CHIP = { snow: puff(0xffffff, 0.8, 0.6), ice: D(5, 0.24, 0.7, 0.25, -14, 0.5, { w: 9, c: 0xcdf0ff }), other: puff(0xb9b4ae, 0.55, 0.6) };
 
+const vivid = (d) => d.vv ?? (d.vv = Math.max(d.c >> 16 & 255, d.c >> 8 & 255, d.c & 255) - Math.min(d.c >> 16 & 255, d.c >> 8 & 255, d.c & 255) > 46);
 export class Particles {
   constructor(scene, cap) {
     this.cap = cap; this.n = 0; const f = (k) => new Float32Array(cap * k); this.p = f(3); this.v = f(3); this.c = f(3); this.m = f(6); this.d = new Array(cap);
@@ -32,7 +39,7 @@ export class Particles {
     const q = this.mesh = new THREE.Mesh(g, m); q.frustumCulled = false; q.renderOrder = 10; scene.add(q);
   }
   add(x, y, z, vx, vy, vz, def, el = 'phys', k = 1, life = 1) {
-    let i = this.n; if (i >= this.cap) i = (R() * this.cap) | 0; else this.n++; const P = this.p, V = this.v, j = i * 3, c = def.c === 2 ? 0xffffff : def.c > 2 ? def.c : elc(el)[def.c]; C1.set(c); const b = 0.88 + R() * 0.24;
+    let i = this.n; if (i >= this.cap) i = (R() * this.cap) | 0; else this.n++; const P = this.p, V = this.v, j = i * 3, c = def.c === 2 ? 0xffffff : def.c > 2 ? (INK && vivid(def) ? inks(INK)[R() < 0.6 ? 0 : 1] : def.c) : elc(el)[def.c]; C1.set(c); const b = 0.88 + R() * 0.24;
     P[j] = x; P[j + 1] = y; P[j + 2] = z; V[j] = vx; V[j + 1] = vy; V[j + 2] = vz; this.c[j] = C1.r * b; this.c[j + 1] = C1.g * b; this.c[j + 2] = C1.b * b; const m = this.m, q = i * 6; m[q] = 0; m[q + 1] = def.l * life * (0.7 + R() * 0.6); m[q + 2] = def.z * k * (0.7 + R() * 0.6); m[q + 3] = def.s === 4 ? (R() - 0.5) * 0.7 : R() * 6.28; m[q + 4] = def.s === 4 ? 0 : (R() - 0.5) * 2 * def.w; m[q + 5] = 0; this.d[i] = def;
   }
   /** Spray n particles of an element from a point. dir+spread aims them; otherwise they go everywhere. */
@@ -60,7 +67,7 @@ const stripMat = new THREE.ShaderMaterial({ ...BLEND, side: THREE.DoubleSide, un
     else { float e=vU.y; float w=fbm(vec2(u*7.,e*2.2-uTime)); float edge=smoothstep(.8,1.,e)*smoothstep(1.02,.985,e); float b=pow(e,1.35)*(.42+.85*w); k=clamp(b+edge,0.,1.)*smoothstep(0.,.55,u)*smoothstep(1.,.93,u); o=mix(c2,c,e)*1.7+vec3(1.)*(edge*1.6+smoothstep(.86,1.,u)*.5); gl_FragColor=vec4(o*k*a,k*a*.72); }
   ${TAIL} }` });
 export class Strip {
-  constructor(fx, mode, el, N = 24, color) { this.fx = fx; this.N = N; const g = new THREE.BufferGeometry(); this.P = new Float32Array(N * 6); const U = new Float32Array(N * 4), I = []; for (let i = 0; i < N; i++) { U.set([i / (N - 1), 0, i / (N - 1), 1], i * 4); if (i < N - 1) I.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); } this.U = U; g.setAttribute('position', new THREE.BufferAttribute(this.P, 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('uv', new THREE.BufferAttribute(U, 2)); g.setIndex(I); const m = stripMat.clone(); m.uniforms.uTime = shared.uTime; this.u = m.uniforms; const [a, b] = elc(el); this.u.c.value.set(color ?? a); this.u.c2.value.set(color ?? b); this.u.m.value = mode; this.mesh = new THREE.Mesh(g, m); this.mesh.frustumCulled = false; this.mesh.renderOrder = 8; fx.scene.add(this.mesh); }
+  constructor(fx, mode, el, N = 24, color) { if (INK) color = undefined; this.fx = fx; this.N = N; const g = new THREE.BufferGeometry(); this.P = new Float32Array(N * 6); const U = new Float32Array(N * 4), I = []; for (let i = 0; i < N; i++) { U.set([i / (N - 1), 0, i / (N - 1), 1], i * 4); if (i < N - 1) I.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); } this.U = U; g.setAttribute('position', new THREE.BufferAttribute(this.P, 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('uv', new THREE.BufferAttribute(U, 2)); g.setIndex(I); const m = stripMat.clone(); m.uniforms.uTime = shared.uTime; this.u = m.uniforms; const [a, b] = elc(el); this.u.c.value.set(color ?? a); this.u.c2.value.set(color ?? b); this.u.m.value = mode; this.mesh = new THREE.Mesh(g, m); this.mesh.frustumCulled = false; this.mesh.renderOrder = 8; fx.scene.add(this.mesh); }
   /** Face the camera along a list of points. */
   line(pts, w, a = 1) { const n = pts.length, P = this.P, cam = this.fx.cam.position; this.u.a.value = a; this.mesh.visible = n > 1 && a > 0.01; if (n < 2) return; let L = 0; for (let i = 0; i < this.N; i++) { const t = i / (this.N - 1) * (n - 1), k = Math.min(n - 2, Math.floor(t)), f = t - k, p = pts[k], q = pts[k + 1]; v1.lerpVectors(p, q, f); v2.copy(q).sub(p); if (i) L += 0; v3.copy(cam).sub(v1).cross(v2).normalize(); const h = (typeof w === 'function' ? w(i / (this.N - 1)) : w) / 2, j = i * 6; P[j] = v1.x + v3.x * h; P[j + 1] = v1.y + v3.y * h; P[j + 2] = v1.z + v3.z * h; P[j + 3] = v1.x - v3.x * h; P[j + 4] = v1.y - v3.y * h; P[j + 5] = v1.z - v3.z * h; } for (let i = 1; i < n; i++) L += pts[i].distanceTo(pts[i - 1]); this.u.len.value = L; this.mesh.geometry.attributes.position.needsUpdate = true; }
   /** Straight point-to-point with optional bend function(t, out). */
@@ -85,14 +92,14 @@ const decMat = new THREE.ShaderMaterial({ ...BLEND, polygonOffset: true, polygon
     q*=a; gl_FragColor=vec4(o*q,q*op); ${TAIL} }` });
 const disc = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
 export class Decal {
-  constructor(fx, mode, el, p, r, color) { const m = decMat.clone(); m.uniforms.uTime = shared.uTime; this.u = m.uniforms; const [a, b] = elc(el); this.u.c.value.set(color ?? a); this.u.c2.value.set(color ?? b); this.u.m.value = mode; this.u.sd.value = R() * 40; this.mesh = new THREE.Mesh(disc, m); this.mesh.renderOrder = 5; this.mesh.position.copy(p); this.mesh.position.y += 0.05; this.mesh.scale.set(r, 1, r); fx.scene.add(this.mesh); }
+  constructor(fx, mode, el, p, r, color) { if (INK) color = undefined; const m = decMat.clone(); m.uniforms.uTime = shared.uTime; this.u = m.uniforms; const [a, b] = elc(el); this.u.c.value.set(color ?? a); this.u.c2.value.set(color ?? b); this.u.m.value = mode; this.u.sd.value = R() * 40; this.mesh = new THREE.Mesh(disc, m); this.mesh.renderOrder = 5; this.mesh.position.copy(p); this.mesh.position.y += 0.05; this.mesh.scale.set(r, 1, r); fx.scene.add(this.mesh); }
   free() { this.mesh.removeFromParent(); this.mesh.material.dispose(); }
 }
 // ───── glowing shells ─────
 const shMat = new THREE.ShaderMaterial({ ...BLEND, side: THREE.DoubleSide, uniforms: { uTime: shared.uTime, c: { value: new THREE.Color() }, c2: { value: new THREE.Color() }, a: { value: 1 }, hx: { value: 0 } }, vertexShader: 'varying vec3 vN,vV,vP; void main(){ vP=position; vec4 m=modelViewMatrix*vec4(position,1.); vN=normalize(normalMatrix*normal); vV=normalize(-m.xyz); gl_Position=projectionMatrix*m; }', fragmentShader: `uniform float uTime,a,hx; uniform vec3 c,c2; varying vec3 vN,vV,vP; ${NOISE}
   void main(){ float f=pow(1.-abs(dot(vN,vV)),2.2); vec3 p=normalize(vP); vec2 u=vec2(atan(p.x,p.z)*2.,p.y*3.); float w=fbm(u*2.+uTime*vec2(.7,-1.1)); float q=f*(.55+.8*w)+.05; if(hx>.5){ vec2 g=u*vec2(3.,2.2); g.x+=step(.5,fract(g.y*.5))*.5; vec2 z=abs(fract(g)-.5); float e=smoothstep(.4,.5,max(z.x*1.1+z.y*.5,z.y)); q=f*.8+e*(.2+.5*w)+.06; } vec3 o=mix(c2,c,w)*1.7+vec3(1.)*pow(f,3.)*.8; q=clamp(q,0.,1.)*a; gl_FragColor=vec4(o*q,q*.6); ${TAIL} }` });
 const ball = new THREE.SphereGeometry(1, 32, 20);
-export class Shell { constructor(fx, el, p, r, hex = 0, color) { const m = shMat.clone(); m.uniforms.uTime = shared.uTime; this.u = m.uniforms; const [a, b] = elc(el); this.u.c.value.set(color ?? a); this.u.c2.value.set(color ?? b); this.u.hx.value = hex; this.mesh = new THREE.Mesh(ball, m); this.mesh.renderOrder = 9; this.mesh.position.copy(p); this.mesh.scale.setScalar(r); fx.scene.add(this.mesh); } free() { this.mesh.removeFromParent(); this.mesh.material.dispose(); } }
+export class Shell { constructor(fx, el, p, r, hex = 0, color) { if (INK) color = undefined; const m = shMat.clone(); m.uniforms.uTime = shared.uTime; this.u = m.uniforms; const [a, b] = elc(el); this.u.c.value.set(color ?? a); this.u.c2.value.set(color ?? b); this.u.hx.value = hex; this.mesh = new THREE.Mesh(ball, m); this.mesh.renderOrder = 9; this.mesh.position.copy(p); this.mesh.scale.setScalar(r); fx.scene.add(this.mesh); } free() { this.mesh.removeFromParent(); this.mesh.material.dispose(); } }
 
 // ───── the kit ─────
 const M4 = new THREE.Matrix4(), Q4 = new THREE.Quaternion(), S3 = new THREE.Vector3(), E4 = new THREE.Euler();
@@ -104,12 +111,12 @@ export class Kit {
   }
   /** Light that fades out over d seconds. Weakest one is recycled. */
   flash(p, color, i = 30, d = 0.35, r = 14) { let b = this.lights[0]; for (const l of this.lights) if (l.i * (1 - l.t / l.d) < b.i * (1 - b.t / b.d)) b = l; b.l.position.copy(p); b.l.color.set(color); b.l.distance = r; b.t = 0; b.d = d; b.i = i * 0.45; return b; }
-  add(d, f, end) { const o = { t: 0, d, f, end }; this.live.push(o); f(0, 0); return o; }
+  add(d, f, end) { if (INK) { const a = INK, g = f; f = (k, dt) => { const was = INK; INK = a; g(k, dt); INK = was; }; } const o = { t: 0, d, f, end }; this.live.push(o); f(0, 0); return o; }
   ring(p, el, r, d = 0.5, color) { const x = new Decal(this, 0, el, p, r, color); this.add(d, (k) => { x.u.k.value = 1 - (1 - k) ** 2.2; }, () => x.free()); }
   shell(p, el, r, d = 0.4) { const s = new Shell(this, el, p, 0.1); this.add(d, (k) => { s.mesh.scale.setScalar(r * (0.15 + 0.85 * (1 - (1 - k) ** 3))); s.u.a.value = (1 - k) ** 1.4 * 1.2; }, () => s.free()); }
   scorch(p, el, r, d = 5) { const x = new Decal(this, 4, el, p, r); this.add(d, (k) => { x.u.k.value = Math.min(1, k * 2.4); x.u.a.value = Math.min(1, (1 - k) * 3); }, () => x.free()); }
   bolt(a, b, el, w = 0.5, d = 0.3, amp = 1.1) { const s = [new Strip(this, 0, el, 28), new Strip(this, 0, el, 16)]; let tk = 0; const mid = new THREE.Vector3(), en = new THREE.Vector3(); this.add(d, (k, dt) => { if ((tk -= dt) > 0) { s.forEach((x) => (x.u.a.value *= 0.9)); return; } tk = 0.045; s[0].span(a, b, w * (1 - k * 0.6), 1.2 * (1 - k * k), jag(amp)); mid.lerpVectors(a, b, 0.3 + R() * 0.3); en.lerpVectors(a, b, 0.75).add(v3.set(R() - 0.5, R() - 0.5, R() - 0.5).multiplyScalar(a.distanceTo(b) * 0.35)); s[1].span(mid, en, w * 0.45, (1 - k) * 0.9, jag(amp * 0.6)); }, () => s.forEach((x) => x.free())); }
-  spike(p, el, h, tilt = 0.35, d = 1.1, delay = 0) { if (this.spk.length >= 150) this.spk.shift(); const [a, b] = elc(el); C1.set(R() < 0.6 ? a : b); if (el === 'earth') C1.set(R() < 0.5 ? 0x6b5a4a : 0x8a7660); this.spk.push({ p: p.clone(), h: h * (0.7 + R() * 0.6), w: h * (0.5 + R() * 0.35), rx: (R() - 0.5) * tilt * 2, rz: (R() - 0.5) * tilt * 2, ry: R() * 6, c: C1.clone(), t: -delay, d }); }
+  spike(p, el, h, tilt = 0.35, d = 1.1, delay = 0) { if (this.spk.length >= 150) this.spk.shift(); const [a, b] = elc(el); C1.set(R() < 0.6 ? a : b); if (el === 'earth' && !INK) C1.set(R() < 0.5 ? 0x6b5a4a : 0x8a7660); this.spk.push({ p: p.clone(), h: h * (0.7 + R() * 0.6), w: h * (0.5 + R() * 0.35), rx: (R() - 0.5) * tilt * 2, rz: (R() - 0.5) * tilt * 2, ry: R() * 6, c: C1.clone(), t: -delay, d }); }
   /** Spikes only suit elements made of something solid. */
   solid(el) { return ['ice', 'crystal', 'earth', 'metal', 'lava', 'candy'].includes(el); }
   boom(p, el, R0, power = 1) { this.flash(v1.copy(p).setY(p.y + 0.8), elc(el)[0], 60 * power, 0.45, 12 + R0 * 2); this.shell(p, el, R0, 0.42); this.pt.burst(el, p, 26 + R0 * 9, 4 + R0 * 2.4, 1.1 + R0 * 0.16, null, 1, 0.3); this.bang(p, 0.35 * power * Math.min(1.6, R0 / 3)); }
