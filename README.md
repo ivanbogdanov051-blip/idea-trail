@@ -44,9 +44,9 @@ On the ability screen you choose one of five abilities to start with. You keep i
 
 ## The attack forge
 
-It reads about 10,000 words and combines them: weapons, creatures, vehicles, elements, moves, sizes, counts and triggers. The ability menu also has 2,240 ready-made ideas to search, filter by theme and tap to use (`src/forge/ideas.js`, `src/forge/more-ideas.js` and `src/forge/feat-ideas.js`).
+It reads about 13,000 words and combines them: weapons, creatures, vehicles, elements, moves, sizes, counts and triggers. The ability menu also has 2,240 ready-made ideas to search, filter by theme and tap to use (`src/forge/ideas.js`, `src/forge/more-ideas.js` and `src/forge/feat-ideas.js`).
 
-On top of that there are 2,300 named pieces in `src/forge/pack/`: 400 elements (own colours, status and trait), 400 builds (own blueprint), 400 kinds of destruction (pattern, tool and where the rubble flies), 400 spells (flight path and ending), 400 moves (path, body turn and hit) and 300 ways to travel (how you move, what you ride and what is extra good about it). Every name works inside any sentence, such as `wyvern flame sword` or `gainer kick then piano drop`, and the Browse button on the forge screen lists them all. A test checks that no two are the same.
+On top of that there are more than 5,300 named pieces in `src/forge/pack/`: 831 elements (own colours, status and trait), 689 builds (own blueprint), 810 kinds of destruction (pattern, tool and where the rubble flies), 400 spells (flight path and ending), 463 projectiles (how they fly, what they are and how they end), 457 attacks (several strikes in a row and a finish), 870 moves (path, body turn and hit) and 783 ways to travel (how you move, what you ride and what is extra good about it). Every name works inside any sentence, such as `wyvern flame sword` or `gainer kick then piano drop`, and the Browse button on the forge screen lists them all. A test checks that no two are the same.
 
 Some things to try: `punch barrage`, `fire arrow barrage`, `ice spike cage`, `lava spikes under them`, `fire and ice beam`, `elemental explosion`, `ice punch then hammer smash`. Hitting someone who already carries one element with another sets off a reaction: ice then fire melts, ice then a heavy hit shatters, water then lightning electrocutes, fire then wind makes a firestorm.
 
@@ -84,7 +84,7 @@ Everything else: Fight, Team fight, King of the hill, Keep the crown, Hot rocket
 ```
 npm install
 npm run build     # writes index.html
-npm test          # forge words, all 2,240 ideas, all 2,300 pack items, every way to travel, leap heights, barrages and combos, on-hit effects, blocking and building, walking after every ability, every map beatable, full bot matches
+npm test          # forge words, all 2,240 ideas, all 5,300 pack items, every way to travel, leap heights, barrages and combos, on-hit effects, blocking and building, walking after every ability, every map beatable, full bot matches
 ```
 
 `tests/dev/` has tools that need Chrome: screenshots, frame timing, memory, and a real two-browser online test (`node tests/dev/online.mjs duo 2`).
