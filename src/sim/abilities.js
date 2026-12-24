@@ -151,7 +151,7 @@ export function runAct(w, p, ev) {
   if (a.flurry) { const L = FLURRY_STYLE[a.style] || FLURRY_STYLE.slash, j = ev.j || 0, end = j === a.flurry - 1; a = { ...a, style: end ? (a.arch ? 'overhead' : 'uppercut') : L[j % L.length], fast: 1, end, kb: end && !a.link ? 13 : 0.9, dmg: a.dmg * (end ? 2.6 : 1), st: end || a.st !== 'knock' && a.st !== 'launch' ? a.st : null }; }
   const x = { id: ev.id, own: p.controlled, o: V(...ev.o), d: V(...ev.d), m: V(...ev.m), g: w.players[ev.g], slot: ev.s, b: ev.b, mt: ev.mt, aim: () => aimOf(w, p), c: ev.c, mul: s.trigger === 'charge' ? 0.55 + 1.75 * ev.c : 1 + 1.2 * (ev.c || 0), big: s.trigger === 'charge' ? 0.85 + 0.6 * ev.c : 1, rnd: rng(ev.sd), spec: s, steady: ev.l, n: ev.n ?? a.n, j: ev.j || 0, dur: ev.l ? 1e9 : s.dur, move: s.moves[0] };
   if (ev.v !== undefined) { x.at = V(...ev.m); x.dur = Math.min(x.dur, 3); if (!x.g) x.g = undefined; p.quiet = !['melee', 'proj', 'push', 'pull', 'beam', 'spray', 'grapple', 'dance'].includes(a.k); } // set off by a hit or a block: it happens over there, and does not interrupt the swing
-  makers[a.k](w, p, a, x); p.quiet = false;
+  w.curEl = a.el; makers[a.k](w, p, a, x); w.curEl = null; p.quiet = false;
 }
 const base = (w, p, a, x, kind, life, o) => w.add({ id: x.id, kind, p, a, own: x.own, x, t: 0, life, dead: false, mul: x.mul, S: (a.s || 1) * (x.big || 1), update() {}, ...o });
 

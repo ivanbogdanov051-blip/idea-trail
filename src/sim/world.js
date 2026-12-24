@@ -10,6 +10,7 @@ import { Nav } from './nav.js';
 import { gapTo } from './builds.js';
 import { warp, stepLifts } from './travel.js';
 import { stepPowers, gotPower } from './powers.js';
+import { heat, setFire, slammed, stepFires } from './alive.js';
 
 export const MATS = { snow: { hp: 26, d: 0.5 }, ice: { hp: 40, d: 0.9 }, wood: { hp: 42, d: 0.6 }, plank: { hp: 38, d: 0.6 }, brick: { hp: 70, d: 1.6 }, stone: { hp: 85, d: 2 }, metal: { hp: 130, d: 2.4 }, roof: { hp: 48, d: 0.8 }, plaster: { hp: 55, d: 1.1 }, candy: { hp: 45, d: 0.8 }, gold: { hp: 90, d: 3 }, glass: { hp: 14, d: 1 }, cloth: { hp: 20, d: 0.3 }, green: { hp: 30, d: 0.4 }, rock: { hp: 1e9, d: 3 } };
 // Hitting someone who already carries one element with another sets off a reaction.
@@ -39,7 +40,7 @@ export class World {
     Object.assign(this, { R, map, fx: fx || nullFx, host, send: send || (() => {}), maxDebris: debris, seed });
     this.rand = rng(seed ^ 0x5f3759df); this.t = 0; this.time = 0; this.live = false; this.eid = 0;
     this.phys = new R.World({ x: 0, y: -24, z: 0 }); this.phys.timestep = 1 / 60;
-    this.owner = new Map(); this.blocks = []; this.movers = []; this.debris = []; this.effects = []; this.walls = []; this.grid = new Map(); this.dead = new Set(); this.later = [];
+    this.owner = new Map(); this.blocks = []; this.movers = []; this.debris = []; this.effects = []; this.walls = []; this.grid = new Map(); this.dead = new Set(); this.later = []; this.fires = new Map();
     this.players = []; this.minions = []; this.sig = []; this.pups = [];
     for (const d of map.blocks) this.addBlock(d);
     this.linkBlocks(); if (map.ropes) this.ropes = mapRopes(map);
@@ -84,6 +85,7 @@ export class World {
       b.hp -= power * (1 - 0.6 * d / r);
       if (b.hp <= 0) ids.push(b.id); else this.fx.crack(b, b.hp / b.max);
     }
+    if (this.curEl) heat(this, c, r, this.curEl);
     const by = this.cur, W = []; for (const w of this.walls) if (w.hp > 0 && w.by !== by && gapTo(w, c) < r) W.push([w.id, w.i]); if (W.length) this.emit({ t: 'wh', w: W, d: Math.round(power) }); // your own hits never break what you built
     if (ids.length) this.emit({ t: 'brk', p: by ? by.id : -1, b: ids, c: [c.x, c.y, c.z], f: Math.min(14, 3 + power * 0.06) });
   }
@@ -220,6 +222,7 @@ export class World {
     const p = this.players[ev.p];
     switch (ev.t) {
       case 'brk': { const L = this.breakBlocks(ev.b, V(...ev.c), ev.f); if (L && this.mode && this.mode.onBreak && this.host) this.mode.onBreak(p, L); break; }
+      case 'fire': setFire(this, ev); break; case 'slam': if (p) slammed(this, p, ev); break;
       case 'wh': for (const [id, i] of ev.w) { const q = this.walls.find((x) => x.id === id && x.i === i); if (q) { q.hp -= ev.d; if (q.hp > 0) this.fx.pieceHit(q); } } break;
       case 'hq': if (this.host) this.judge(ev); break;
       case 'h': { const q = this.players[ev.to], f = this.players[ev.f]; if (!q) break; q.hp = ev.hp; if (f && ev.fh) f.hp = ev.fh; q.hit(ev, f); if (f && f.controlled && f !== q && ev.d > 0 && !ev.pa && !ev.rf) f.trigger('onhit', q); break; }
@@ -250,10 +253,10 @@ export class World {
   step(dt = 1 / 60) {
     this.time += dt; if (this.live) this.t += dt; if (this.navJob && this.navJob.work(this.navMs || 5)) { this.nav = this.navJob; this.navJob = null; }
     for (let i = this.later.length - 1; i >= 0; i--) if (this.later[i][0] <= this.time) this.later.splice(i, 1)[0][1]();
-    this.stepMovers(dt); if (this.map.lifts) stepLifts(this, dt); if (this.map.zones) stepZones(this, dt);
+    this.stepMovers(dt); stepFires(this, dt); if (this.map.lifts) stepLifts(this, dt); if (this.map.zones) stepZones(this, dt);
     for (const p of this.players) { if (p.brain && (this.live || this.sandbox)) p.brain.update(dt); this.cur = p; p.step(dt); }
     this.minions.length = 0; for (const e of this.effects) if (e.units) for (const u of e.units) if (u.hp > 0) this.minions.push(u);
-    for (let i = this.effects.length - 1; i >= 0; i--) { const e = this.effects[i]; e.t += dt; this.cur = e.p; if (!e.dead) e.update(dt); if (e.dead || e.t > e.life) { e.dead = true; if (e.finish) e.finish(); this.fx.detach(e); this.effects.splice(i, 1); } }
+    for (let i = this.effects.length - 1; i >= 0; i--) { const e = this.effects[i]; e.t += dt; this.cur = e.p; this.curEl = e.a && e.a.el; if (!e.dead) e.update(dt); this.curEl = null; if (e.dead || e.t > e.life) { e.dead = true; if (e.finish) e.finish(); this.fx.detach(e); this.effects.splice(i, 1); } }
     this.cur = null; this.stepBlocks(dt);
     if (this.host) this.hostStep(dt);
     if (this.mode) this.mode.tick(dt); stepPowers(this, dt);

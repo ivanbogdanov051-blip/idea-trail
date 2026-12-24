@@ -133,7 +133,9 @@ export class BlockView {
   vary(b) { const k = 0.9 + ((b.id * 7919) % 100) / 100 * 0.18; return b.mat === 'snow' ? null : new THREE.Color(k, k, k); }
   put(b, on = b.alive) { if (b.vi < 0) return; if (on) { M.compose(b.p, b.q, ONE); b.vp.mat(b.vi, M); if (b.cp) { const o = new THREE.Vector3(0, b.s.y / 2 + 0.07, 0).applyQuaternion(b.q).add(b.p); M.compose(o, b.q, ONE); b.cp.mat(b.ci, M); } } else { b.vp.mat(b.vi, Z0); if (b.cp) b.cp.mat(b.ci, Z0); } }
   crack(b, k) { if (b.vi < 0) return; b.vp.info.setX(b.vi, 1 - k); b.vp.info.needsUpdate = true; }
-  formed(b) { this.put(b); this.glow.set(b, 1); }
+  /** Black from the fire: k from 0 (as new) to 1. */
+  char(b, k) { b.chr = k; if (b.vi < 0) return; const s = 1 - 0.84 * k; C.set(b.vt === null || b.vt === undefined ? 0xffffff : b.vt); b.vp.tint.setXYZ(b.vi, C.r * s, C.g * s, C.b * s); b.vp.tint.needsUpdate = true; }
+  formed(b) { if (b.chr) this.char(b, 0); this.put(b); this.glow.set(b, 1); }
   update(dt, alpha, cam) {
     if (this.big && cam && (!this.at || Math.hypot(cam.x - this.at.x, cam.z - this.at.z) > 7)) this.gather(cam);
     for (const [b, k] of this.glow) { const n = k - dt * 1.6; if (b.vi < 0) { this.glow.delete(b); continue; } b.vp.info.setX(b.vi, n > 0 ? -n : 0); b.vp.info.needsUpdate = true; if (n <= 0) this.glow.delete(b); else this.glow.set(b, n); }

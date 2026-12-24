@@ -12,6 +12,8 @@ To play online with friends, host that one file anywhere that serves static file
 - **Duel** starts when 2 players are in.
 - **Play with bots** starts right away and works offline.
 
+- **Free for all** drops you into one giant map that never closes. Join and leave whenever you like; bots fill the empty places, and every knockout lets you make one more ability. When you fall you lose every ability you made and keep only your starting one.
+
 Matchmaking uses the free public PeerJS service. Players then connect directly to each other. A few strict networks (some offices and mobile carriers) block direct connections; those players can't join online without a TURN relay, which you can add in `src/main.js` with `setPeerOptions({ config: { iceServers: [...] } })`.
 
 Add `?room=anything` to the link to keep a group of friends in their own lobbies.
@@ -26,11 +28,16 @@ Add `?room=anything` to the link to keep a group of friends in their own lobbies
 | Punch | Left click | Hit |
 | Block | Shift, Z or middle click | Block |
 | Starting ability | Q | Round button |
+| First person on or off | T | The eye button |
 | Your abilities | E or right click, then R, F, C, V, G (or 2 to 7) | Round buttons |
 
 A gamepad also works.
 
 Blocking stops most of the damage from the front and slowly wears your guard down. Raise it just before a hit lands and it is a perfect block: no damage, and whoever swung at you is stunned. A guard that runs out breaks and leaves you open for a moment.
+
+## Your look
+
+**Change your look** on the first screen: hats, faces, clothes, back items, body shapes, dances and four colours.
 
 ## Starting ability
 
@@ -62,6 +69,12 @@ Some things to try: `punch barrage`, `fire arrow barrage`, `ice spike cage`, `la
 
 **Travelling.** `jetpack`, `wings`, `hoverboard`, `zip line`, `portal`, `swing on a vine`, `hot air balloon`, `burrow underground`, `pogo stick`, `wall run`, `rewind time`: 28 different ways to get around. Press the button again to get off early, or write "always" to keep a weaker version on all the time.
 
+**Flying.** `I can always fly`, `always wear wings`, `always have a jetpack`: tap jump in the air to take off, hold it to climb, look up or down to steer.
+
+**Areas and traps.** `vortex that pulls everyone in`, `vortex that pushes them away`, `low gravity field`, `upside down gravity`, `bear trap`, `spike pit`, `trapdoor`.
+
+**Ropes.** `throw a rope and climb it`: walk into the rope to grab it, push forward to climb, pull back to slide down, jump to let go.
+
 **Colours.** `blue sword`, `pink fireball`, `red and gold hammer`, `rainbow tornado`. A colour only changes how the ability looks, never how strong it is.
 
 - `dash with a fire trail`
@@ -75,16 +88,22 @@ Some things to try: `punch barrage`, `fire arrow barrage`, `ice spike cage`, `la
 
 ## Games
 
-Races: Race, Parkour, Rising tide, Bridge rush, Grand prix, Sled run, Last one out, Outrun the avalanche, Wing race, Hook race, Breakthrough, Team race, Beacon dash, Broken river, Mystery travel.
+Races: Race, Parkour, Rising tide, Bridge rush, Grand prix, Sled run, Last one out, Outrun the avalanche, Wing race, Hook race, Breakthrough, Team race, Beacon dash, Broken river, Mystery travel, Rope climb, Gravity race, Power-up race, Snowball hill, Windy ridge, Sprint heats, There and back, Dragon race, Hoverboard race, Treasure hunt, Switch race.
 
-Everything else: Fight, Team fight, King of the hill, Keep the crown, Hot rocket, Snowball football, Gift grab, Thin ice, Melting floors, Capture the flag, Frost tag, Power swap, Giant hunt, Snowball war, Blizzard, Demolition.
+Everything else: Fight, Team fight, King of the hill, Keep the crown, Hot rocket, Snowball football, Gift grab, Thin ice, Melting floors, Capture the flag, Frost tag, Power swap, Giant hunt, Snowball war, Blizzard, Demolition, and the open Free for all.
+
+**Power-ups** appear on every map: hearts, swift boots, might, shields, wings, jetpacks, thunder, frost, a vortex, a mystery box with an extra ability and more. Walk into one to use it.
+
+## The living world
+
+Wooden things catch fire from fire attacks, the flames spread to the next plank and they burn through, then grow back like everything else. Water, ice and snow put fires out. People thrown hard into a wall get hurt and can break it. Feet leave prints in the snow, breath shows in the cold, gusts push the falling snow, and now and then a snow squall closes in. Everyone in a game sees the same weather. The code is in `src/sim/alive.js` and `src/view/alive-view.js`.
 
 ## Build and test
 
 ```
 npm install
 npm run build     # writes index.html
-npm test          # forge words, all 2,240 ideas, all 5,300 pack items, every way to travel, leap heights, barrages and combos, on-hit effects, blocking and building, walking after every ability, every map beatable, full bot matches
+npm test          # forge words, all 2,240 ideas, all 5,300 pack items, every way to travel, leap heights, barrages and combos, on-hit effects, blocking and building, walking after every ability, every map beatable, power-ups, areas and traps, flying, fire and walls, the free for all, full bot matches
 ```
 
 `tests/dev/` has tools that need Chrome: screenshots, frame timing, memory, and a real two-browser online test (`node tests/dev/online.mjs duo 2`).

@@ -9,6 +9,7 @@ import { ST_TIME } from './world.js';
 import { JUMP_V, RUN } from './nav.js';
 import { climbRope } from './fields.js';
 import { stepLoan } from './powers.js';
+import { crash } from './alive.js';
 import { MOVES, POSES, TRACKS, stepPath } from './pack-acts.js';
 import { TRIPS, stepTrip, endTrip, perkSpeed, perkStep, perkJump, keepPerks, lasting, remember } from './travel.js';
 
@@ -85,7 +86,7 @@ export class Player {
     if (!this.controlled) return this.remote(dt);
     for (let i = 0; i < this.cd.length; i++) if (this.cd[i] > 0) this.cd[i] -= dt * (this.st.rush ? 3 : 1); if (this.pcd > 0) this.pcd -= dt;
     if (this.rag) {
-      this.rag.step(dt); const p = this.rag.pelvis(); this.pos.set(p.x, p.y - 0.35, p.z); this.vel.copy(this.rag.bodies[0].linvel());
+      this.rag.step(dt); const p = this.rag.pelvis(); this.pos.set(p.x, p.y - 0.35, p.z); this.vel.copy(this.rag.bodies[0].linvel()); crash(this);
       this.body.setTranslation({ x: p.x, y: p.y + 0.5, z: p.z }, true); this.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
       if (this.hp > 0 && this.rag.t > this.ragMin && (this.rag.speed() < 1.6 || this.rag.t > 2.6) && !this.st.stun) this.stand(); return;
     }
