@@ -11,6 +11,7 @@ import { Kit, Strip, Decal, Shell, elc, ink, MIX } from './fx.js';
 import { matOf } from '../sim/builds.js';
 const GONE = new THREE.Matrix4().makeScale(0, 0, 0);
 import { KINDS, ZGUN, mdl, beamEl } from './effects.js';
+import { wreckHit } from './pack-view.js';
 import { model } from './models.js';
 import { B } from '../sim/skeleton.js';
 import { G } from '../sim/groups.js';
@@ -74,6 +75,7 @@ export class Stage {
   $nova(c, a, r, mul) { const el = a.el; this.kit.boom(c, el, r, 1.2 * Math.min(1.6, mul)); this.kit.ring(v1.copy(c).setY(c.y - 0.55), el, r * 1.45, 0.6); this.kit.pt.ring(el, c, 34, r * 3.2, 1.4); this.kit.pt.dust(c, 20, r * 2, 1.7); this.ground(c, el, r); if (el === 'lightning' || el === 'plasma') for (let i = 0; i < 7; i++) { const g = i / 7 * 6.28 + R(); this.kit.bolt(c.clone(), V(c.x + Math.sin(g) * r, c.y + R() - 0.4, c.z + Math.cos(g) * r), el, 0.4, 0.3, 0.7); } this.sfx('boom', c, 1, 1 / Math.sqrt(a.s || 1), el); }
   $warn(it, a, S) { const d = new Decal(this.kit, 2, a.el, V(it.x, it.y, it.z), 1.75 * (0.6 + 0.4 * S)); this.kit.add(0.42, (k) => (d.u.k.value = k), () => d.free()); }
   $strike(P, a, S) { const el = a.el, p = P.clone(); if (!a.arch && ['lightning', 'light', 'plasma'].includes(el)) { this.kit.bolt(V(p.x + (R() - 0.5) * 6, p.y + 24, p.z + (R() - 0.5) * 6), p, el, 1.5 * S, 0.36, 2.2); this.sfx('zap', p, 1, 1, el); } this.kit.boom(v1.copy(p).setY(p.y + 0.3).clone(), el, 1.75 * (0.6 + 0.4 * S), 0.9); this.kit.ring(p, el, 2.6 * S, 0.35); this.ground(p, el, 1.5 * S); this.sfx('boom', p, 0.7, 1.25, el); }
+  $wreckHit(P, a, D, r, e) { wreckHit(this, P, a, D, r, e); }
   $waveStep(e) { if ((e.ws = (e.ws || 0) + 1) % 3) return; const K = this.kit; if (K.solid(e.a.el)) for (let i = 0; i < 4; i++) { const o = (R() - 0.5) * e.W; K.spike(V(e.c.x + e.d.z * o, e.c.y, e.c.z - e.d.x * o), e.a.el, 1.7 * (1 - Math.abs(o) / e.W) + 0.5, 0.3, 0.9); } K.pt.dust(v1.copy(e.c), 4, 4, 1.7, 2); K.shake = Math.max(K.shake, Math.max(0, 0.2 - K.cam.position.distanceTo(e.c) * 0.006)); }
   $pieceHit(q) { if (!q.vw) return; const k = Math.min(0.9, 1 - q.hp / q.vw.hp); for (const [P, i] of q.vw.i) { P.info.setX(i, k); P.info.needsUpdate = true; } this.sfx('crack', q.c, 0.6); this.kit.pt.chips('stone', q.c, q.e, 3); }
   $pieceBreak(q, a) { if (q.vw) for (const [P, i] of q.vw.i) P.mat(i, GONE); if (q.ghost || !this.kit) return; const m = matOf(a); this.kit.pt.chips(m, q.c, q.e, Math.min(9, 4 + q.s[0] * q.s[1])); if (a.el !== 'phys') this.kit.pt.burst(a.el, q.c, 5, 4, 1.1, null, 1, 0.5); if (!(this.pbT > this.t)) { this.pbT = this.t + 0.06; this.sfx('break', q.c, 0.7, 1, null, m); } }

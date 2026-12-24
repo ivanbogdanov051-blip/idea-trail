@@ -5,6 +5,8 @@ import { ALL_IDEAS } from './ideas.js';
 import { ELEMENTS } from './elements.js';
 import { COLOURS, ALSO_COLOUR, BUILD_WORDS, builds, clauses, wording } from './extras.js';
 import { BUILD_INFO } from './builds-info.js';
+import { PACK, teach, title, NEW_BUILDS, WRECKS, SPELLS, MOVES, TRAITS } from './pack/index.js';
+import { HITS, trackTime } from '../sim/pack-acts.js';
 export { ELEMENTS };
 
 // Characters people name when they mean a power.
@@ -20,7 +22,7 @@ for (const [c, p, words] of [...HEROES, ...PRE, ...COLOURS, ...ITEMS, ...ACTIONS
     LEX.set(k, e);
   }
 }
-export const WORD_COUNT = LEX.size;
+export let WORD_COUNT = LEX.size;
 for (const [k, e] of LEX) if (e.c === 'el' && k.includes('_')) { const q = LEX.get(k.split('_')[0]); if (q && q.c === 'col') e.hex = q.hex; } // "blue_fire" is fire that looks blue
 // A phrase inherits what its own words say: "ice_bomb" is icy, "giant_hammer" is big, "homing_missile" seeks.
 const LITERAL = new Set('fire_truck fire_engine fire_hydrant fire_extinguisher fire_axe water_gun water_cannon ice_cream ice_cream_truck ice_cream_cone lead_pipe steel_pipe iron_fist iron_skin sound_wave light_bulb wood_axe hot_dog hot_rod hot_sauce hot_tub blood_red snow_white electric_blue light_blue dark_blue neon_green neon_pink ice_pick shadow_clone shadow_clones spring_glove cold_wave heat_wave storm_power'.split(' '));
@@ -40,6 +42,8 @@ Object.assign(LEX.get('starfall'), { arch: 'star', el: 'light' }); Object.assign
 for (const k of ['stop_time', 'time_stop', 'timestop', 'freeze_time', 'slow_time', 'bullet_time']) LEX.get(k).el = 'time';
 LEX.get('curling_stone').el = 'ice';
 
+/** Names in the big pack that the forge already used for something else (there should be none). */
+export let CLASH = [];
 const ST_EL = { burn: 'fire', freeze: 'ice', stun: 'lightning', poison: 'poison', drain: 'blood', root: 'nature', blind: 'light', bleed: 'blood', confuse: 'arcane', shrink: 'arcane', slow: 'ice', slip: 'water', weaken: 'shadow' };
 export const ST_LABEL = { burn: 'burns', freeze: 'freezes', stun: 'stuns', slow: 'slows', poison: 'poisons', bleed: 'causes bleeding', knock: 'knocks back', launch: 'launches upward', root: 'holds in place', blind: 'blinds', drain: 'steals health', confuse: 'scrambles controls', weaken: 'weakens', shrink: 'shrinks', slip: 'makes slippery', pull: 'pulls in' };
 export const CAT_LABEL = { wpn: 'weapon', obj: 'object', veh: 'vehicle', cre: 'creature', mov: 'movement', atk: 'attack', act: 'power', el: 'element', st: 'effect', mod: 'modifier', trg: 'trigger', whn: 'timing', tgt: 'aim', siz: 'size', spd: 'speed', rng: 'range', bst: 'boost', cdr: 'cooldown', num: 'amount', col: 'colour', key: 'button', tim: 'time' };
@@ -84,6 +88,7 @@ function dist(a, b, max) {
 }
 const BUCKET = new Map();
 for (const k of LEX.keys()) if (k.length > 3 && !k.includes('_')) { const b = k[0]; if (!BUCKET.has(b)) BUCKET.set(b, []); BUCKET.get(b).push(k); }
+CLASH = teach(LEX); WORD_COUNT = LEX.size;
 const STOPL = [...STOP].filter((s) => s.length > 3);
 const memo = new Map();
 function lookupWord(w) {
@@ -167,11 +172,11 @@ export function tokenize(text) {
   return out;
 }
 
-const DMG = { melee: 21, proj: 19, beam: 30, spray: 26, chain: 18, nova: 21, strike: 30, spikes: 21, zone: 6, tornado: 20, wave: 22, trap: 28, summon: 7, orbit: 9, build: 9, ride: 14, aura: 6, trail: 7, push: 8, pull: 8, grapple: 8 };
-const COST = { melee: 0.6, proj: 1.1, beam: 3.4, spray: 2.8, chain: 1.8, nova: 2.4, strike: 3.6, spikes: 2.6, zone: 3.2, tornado: 3.2, wave: 2.4, wall: 2.6, build: 3.4, trap: 2, summon: 5, clone: 4.5, shield: 5, heal: 6, grapple: 1.4, pull: 2, push: 1.8, orbit: 4, trail: 1, aura: 3.4, giant: 7, invis: 6, power: 6, ride: 5, dance: 2 };
-const MCOST = { dash: 1.3, leap: 1.4, blink: 2.2, fly: 3.5, roll: 1, spin: 1.2, slam: 1.8, speed: 4, slide: 1.2 };
-const BUILD_LIFT = new Set(['tower', 'pillar', 'platform', 'pyramid', 'slide']), BUILD_LIFE = { cage: 3.4, dome: 11, house: 14, castle: 15, ladder: 18, trampoline: 18, bridge: 16, tower: 15, path: 7 }, BCOST = { ladder: 0.5, trampoline: 0.6, boost: 0.7, bridge: 0.8, ramp: 0.7, stairs: 0.8, steps: 0.8, platform: 0.8, pillar: 0.9, spiral: 0.9, castle: 1.4, maze: 1.3, cage: 1.3 };
-export const AREA_KINDS = new Set(['spikes', 'nova', 'zone', 'wave', 'wall', 'strike', 'tornado']);
+const DMG = { melee: 21, proj: 19, beam: 30, spray: 26, chain: 18, nova: 21, strike: 30, spikes: 21, zone: 6, tornado: 20, wave: 22, trap: 28, summon: 7, orbit: 9, build: 9, wreck: 25, rite: 26, ride: 14, aura: 6, trail: 7, push: 8, pull: 8, grapple: 8 };
+const COST = { melee: 0.6, proj: 1.1, beam: 3.4, spray: 2.8, chain: 1.8, nova: 2.4, strike: 3.6, spikes: 2.6, zone: 3.2, tornado: 3.2, wave: 2.4, wall: 2.6, build: 3.4, wreck: 3.1, rite: 2.7, trap: 2, summon: 5, clone: 4.5, shield: 5, heal: 6, grapple: 1.4, pull: 2, push: 1.8, orbit: 4, trail: 1, aura: 3.4, giant: 7, invis: 6, power: 6, ride: 5, dance: 2 };
+const MCOST = { dash: 1.3, leap: 1.4, blink: 2.2, fly: 3.5, roll: 1, spin: 1.2, slam: 1.8, speed: 4, slide: 1.2, path: 1.3 };
+const BUILD_LIFT = new Set(['tower', 'pillar', 'platform', 'pyramid', 'slide', ...[...NEW_BUILDS].filter(([, b]) => b.lift).map(([k]) => k)]), BUILD_LIFE = { cage: 3.4, dome: 11, house: 14, castle: 15, ladder: 18, trampoline: 18, bridge: 16, tower: 15, path: 7 }, BCOST = { ladder: 0.5, trampoline: 0.6, boost: 0.7, bridge: 0.8, ramp: 0.7, stairs: 0.8, steps: 0.8, platform: 0.8, pillar: 0.9, spiral: 0.9, castle: 1.4, maze: 1.3, cage: 1.3 };
+export const AREA_KINDS = new Set(['spikes', 'nova', 'zone', 'wave', 'wall', 'strike', 'tornado', 'wreck']);
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 
 // ───── ground spikes: things that come up out of the floor ─────
@@ -182,6 +187,7 @@ const FORM_WORD = /^(erupt\w*|bursts?|bursting|burst out|burst up|explode out|ri
 function groundSpikes(T, text) {
   const busy = T.some((t) => ['throw', 'strike', 'orbit', 'wall', 'shield'].includes(t.act) && !/^(raise|storm|erupt\w*)$/.test(t.w)), low = text.toLowerCase();
   const parts = low.split(/,|;|\bthen\b|\band\b|\+/);
+  T.forEach((t, i) => { const n = T.slice(i + 1).find((q) => q.c !== 'num' && q.c !== 'el' && q.c !== 'col' && q.c !== 'mod'); if (n && (n.pid || NEW_BUILDS.has(n.form)) && /^(casts?|casting|launch(es|ing)?|use|uses|using|perform(s|ing)?|do|does|doing|unleash(es)?|fires?|shoots?|sends?|summons?|builds?|make|makes|create|creates|raise|raises|spawns?|start|starts|drops?|throws?)$/.test(t.typed)) t.c = 'mod'; });
   for (const t of T) if (t.c === 'num' && /^(directions?|lines?|ways|sides)$/.test(t.next || '') && UP_ALWAYS.test(low.split(t.typed)[0].trim().split(' ').slice(0, -1).join(' '))) t.c = 'mod';
   for (const t of T) if (t.c === 'obj' && ['rock', 'crystal', 'icicle', 'leaf', 'star'].includes(t.arch) && T.some((q) => q.at === t.to + 1 && q.c === 'atk' && ['punch', 'kick', 'uppercut'].includes(q.a))) Object.assign(t, { c: 'el', el: MAT[t.arch], arch: undefined }); // "rock kick" is a kick made of stone
   for (const t of T) {
@@ -202,7 +208,7 @@ function groundSpikes(T, text) {
 // ───── mixed elements ─────
 const LINK = new Set([',', 'and', 'plus', 'then', 'or', 'mixed', 'with', 'to', 'into']), MUSH = new Set(['time', 'times', 'magic', 'magical', 'spell', 'spells', 'power', 'energy', 'space', 'ground', 'glowing', 'shining', 'bright', 'enchanted', 'wood', 'wooden']);
 export const FUSE = { 'fire+ice': 'Frostfire', 'fire+water': 'Steam', 'fire+wind': 'Firestorm', 'fire+lightning': 'Stormfire', 'earth+fire': 'Magma', 'ice+lightning': 'Thunderfrost', 'ice+wind': 'Blizzard', 'lightning+water': 'Tempest', 'light+shadow': 'Twilight', 'earth+water': 'Mudslide', 'nature+poison': 'Venomwood', 'fire+poison': 'Toxic Flame', 'ice+water': 'Deep Freeze', 'earth+ice': 'Permafrost', 'lightning+wind': 'Thunderstorm', 'fire+shadow': 'Hellfire', 'ice+shadow': 'Black Ice', 'earth+lightning': 'Lodestone', 'ice+lava': 'Obsidian', 'lava+water': 'Obsidian', 'fire+nature': 'Wildfire', 'earth+wind': 'Sandstorm', 'poison+water': 'Venom Tide', 'crystal+light': 'Prism', 'gravity+lightning': 'Pulsar', 'metal+lightning': 'Railgun', 'lightning+plasma': 'Ion Storm' };
-const MULTI = new Set(['melee', 'nova', 'wave', 'push', 'chain', 'tornado', 'spray', 'beam', 'zone', 'orbit', 'aura', 'trail', 'strike', 'spikes', 'proj']);
+const MULTI = new Set(['wreck', 'rite', 'melee', 'nova', 'wave', 'push', 'chain', 'tornado', 'spray', 'beam', 'zone', 'orbit', 'aura', 'trail', 'strike', 'spikes', 'proj']);
 
 const isTool = (w) => { const e = lookupWord(w); return !!e && !Array.isArray(e) && (e.c === 'wpn' || e.c === 'obj' && ['arrow', 'orb', 'missile', 'bullet', 'boomerang', 'shuriken'].includes(e.arch)); };
 /** What a bare element does when a hit sets it off. */
@@ -341,9 +347,9 @@ function build(text) {
   for (const h of heads.filter((x) => x.c === 'mov')) {
     if (h.t.m === 'spin' && (nounHeads.some((n) => n.c === 'wpn') || verbs.some((v) => v.c === 'atk'))) { spinHint = true; continue; }
     if (h.t.m === 'fly' && moves.length && (h.when === 'during' || during)) { moves[0].hang = 1; continue; }
-    if (moves.some((m) => m.m === h.t.m) || moves.length >= 2) continue;
+    if (moves.some((m) => m.m === h.t.m && m.pid === h.t.pid) || moves.length >= 2) continue;
     if (h.t.m === 'slide' && riding) continue;
-    moves.push({ m: h.t.m, pow: clamp((h.s && h.s > 1 ? 1.2 : 1) * (h.v || 1) ** 0.4 * (h.r || 1) ** 0.6 * (h.t.m === 'leap' && high ? 1.35 : 1) * boost, 0.7, 1.8), dir: has('tgt', (t) => t.g === 'back' && (/^(backwards?|backstep|retreat|escape|run_away|flee|disengage)$/.test(t.w) || t.w === 'back' && (t.at === h.t.to + 1 || t.to === h.t.at - 1))) ? -1 : 1, ...(h.t.m === 'blink' && /behind\s+(them|him|her|someone|enem|people|my enem|the enem|an enem|foe|player|everyone)/i.test(text) ? { behind: 1 } : {}) });
+    moves.push({ m: h.t.m, ...(h.t.pid ? { pid: h.t.pid } : {}), pow: clamp((h.s && h.s > 1 ? 1.2 : 1) * (h.v || 1) ** 0.4 * (h.r || 1) ** 0.6 * (h.t.m === 'leap' && high ? 1.35 : 1) * boost, 0.7, 1.8), dir: has('tgt', (t) => t.g === 'back' && (/^(backwards?|backstep|retreat|escape|run_away|flee|disengage)$/.test(t.w) || t.w === 'back' && (t.at === h.t.to + 1 || t.to === h.t.at - 1))) ? -1 : 1, ...(h.t.m === 'blink' && /behind\s+(them|him|her|someone|enem|people|my enem|the enem|an enem|foe|player|everyone)/i.test(text) ? { behind: 1 } : {}) });
   }
   if (during && moves.length === 2 && moves[1].m === 'fly') { moves.pop(); moves[0].hang = 1; }
 
@@ -364,6 +370,7 @@ function build(text) {
     if (h && h.col != null) { a.color = a.pc = h.col; if (h.col2 != null) a.pc2 = h.col2; } else if (col != null && a.k !== 'hit') { a.color = a.pc = col; } if (a.pc === -1) delete a.color;
     if (k === 'build') { const t = (h && h.t) || {}; a.form = t.form || 'fort'; if (t.mat) a.mat = t.mat; a.life = tim('dur') || BUILD_LIFE[a.form]; a.n = undefined; if (a.form === 'cage' && a.el === 'phys') a.mat ||= 'metal'; }
     if (h && !a.word) a.word = h.t.w;
+    if (h && ['wreck', 'rite'].includes(k)) { a.pid = h.t.pid; a.n ??= h.t.pn; }
     acts.push(a); return a;
   };
   // "drop a whale" is one whale; "rain whales" and "whale storm" are many
@@ -373,7 +380,7 @@ function build(text) {
     let best = null, bd = 99;
     for (const v of verbs) {
       const cd = Math.abs(v.clause - n.clause); if (cd > 0.5 && used.has(v)) continue; if (cd > 1.2) continue;
-      if (['shield', 'heal', 'invis', 'power', 'dance', 'giant', 'grapple', 'spikes', 'build'].includes(v.t.act)) continue;
+      if (['shield', 'heal', 'invis', 'power', 'dance', 'giant', 'grapple', 'spikes', 'build', 'wreck', 'rite'].includes(v.t.act)) continue;
       if (used.has(v) && v.i > n.i || v.step !== n.step) continue;
       if (v.i > n.i && ['throw', 'shoot', 'summon', 'strike', 'orbit', 'wall', 'trap'].includes(v.t.act) && nounHeads.some((m) => m.i > v.i && Math.abs(m.clause - v.clause) < 1 && !verbs.some((o) => o.i > v.i && o.i < m.i))) continue;
       const d = Math.abs(v.i - n.i) + cd * 3 + (v.i > n.i ? 0.4 : 0) + (v.t.act === 'aura' || v.t.act === 'trail' ? 6 : 0) + (v.i > n.i && !adj(n, v) ? 1.6 : 0);
@@ -494,6 +501,8 @@ function build(text) {
     if (a === 'grapple') { add('grapple', v, { pow: boost, arch: 'hook' }); continue; }
     add(a, v);
   }
+  // a named move brings its own hit, unless you say what to hit with
+  for (const h of heads.filter((x) => x.t.pid && x.t.m === 'path' && moves.some((m) => m.pid === x.t.pid))) { const M = MOVES.get(h.t.pid), [k, x, at] = HITS[M.hit] || []; if (!k || acts.some((a) => a.when !== 'after' && !['trail', 'aura'].includes(a.k) && h.i < 1e9 && !a.own)) continue; const a = add(k, { ...h, s: undefined, r: undefined, when: null, t: { w: h.t.w, arch: M.arch, el: h.t.el } }, { ...x }); if (a) { a.own = 1; a.at = at; if (a.arch === undefined) delete a.word; if (k === 'proj' && !a.arch) a.arch = 'orb'; } }
   // 6. nothing concrete: build from the elements and effects alone
   if (!acts.length && !moves.length && !el && !st && spdG > 1 && !heads.length) moves.push({ m: 'speed', pow: 1, dir: 1 });
   if (!acts.length && !moves.length) {
@@ -516,12 +525,13 @@ function build(text) {
   for (const a of acts) {
     const w = a.when; a.when = 'start';
     if (['trail', 'aura', 'orbit', 'ride', 'shield', 'power', 'giant', 'invis'].includes(a.k)) a.when = 'during';
-    else if (mv && ['leap', 'dash', 'fly', 'slam', 'roll', 'slide', 'spin', 'blink'].includes(mv.m)) {
+    else if (mv && ['leap', 'dash', 'fly', 'slam', 'roll', 'slide', 'spin', 'blink', 'path'].includes(mv.m)) {
       if (w === 'after' || mod('land') || (AREA_KINDS.has(a.k) && a.k !== 'strike' && a.k !== 'wave' && w !== 'during') || mv.m === 'slam' && a.k !== 'proj') a.when = 'end';
       else if (['proj', 'strike', 'beam', 'spray', 'chain', 'trap', 'nova'].includes(a.k) && mv.m !== 'blink' && (w === 'during' || during || mv.m === 'fly' || mv.m === 'leap')) a.when = 'during';
       if (mv.m === 'blink' && a.k !== 'trail') a.when = 'end';
     } else if (w === 'after' && acts.length > 1 && a !== acts[0]) a.when = 'end';
   }
+  for (const a of acts) if (a.own) { const T = trackTime(moves[0].pid || ''); a.when = a.at >= 1 ? 'end' : 'during'; if (a.at > 0 && a.at < 1) a.wait0 = +(a.at * T).toFixed(2); delete a.own; delete a.at; }
   for (const a of acts) if (a.k === 'build') { if (a.form === 'path') a.when = 'during'; else if (mv && ['leap', 'fly'].includes(mv.m) && ['platform', 'bridge', 'steps', 'pillar'].includes(a.form)) { a.when = 'start'; a.wait = 0.5; } }
   // 8. trigger
   if (trg === 'press' && wantCharge && acts.some((a) => ['melee', 'proj', 'nova', 'wave', 'strike', 'spikes', 'chain', 'push', 'tornado', 'zone'].includes(a.k) || ['beam', 'spray'].includes(a.k) && /\bcharg/i.test(text)) ) trg = 'charge';
@@ -542,11 +552,11 @@ function build(text) {
     if (a.els && (!MULTI.has(a.k) || a.els.length < 2)) delete a.els;
     const mixn = a.els ? a.els.length : 1;
     if (a.k === 'spikes') a.form ||= 'line';
-    if (a.k === 'melee') { const f = a.n > 1 ? clamp(a.n, 2, 16) : a.fl > 1 ? a.fl : a.fl || a.pattern === 'burst' ? 10 : 0; delete a.pattern; if (f && a.style !== 'whirl') { a.flurry = Math.max(f, mixn); if (!a.arch && a.style === 'slash' && GENERIC_ATK.has(a.word)) a.style = 'punch'; } }
+    if (a.k === 'melee') { const f = a.flurry ? a.flurry : a.n > 1 ? clamp(a.n, 2, 16) : a.fl > 1 ? a.fl : a.fl || a.pattern === 'burst' ? 10 : 0; delete a.pattern; if (f && a.style !== 'whirl') { a.flurry = Math.max(f, mixn); if (!a.arch && a.style === 'slash' && GENERIC_ATK.has(a.word)) a.style = 'punch'; } }
     if (a.k === 'proj' && a.fl) { a.n ||= 14; a.pattern = a.pattern === 'gate' || !a.held && !a.ram && a.when !== 'during' && ['arrow', 'sword', 'spear', 'dagger', 'katana', 'trident', 'greatsword', 'icicle', 'missile', 'staff'].includes(a.arch) ? 'gate' : 'burst'; }
     if (a.k === 'proj' && a.els) { a.n = Math.max(a.n || (a.pattern === 'burst' ? 10 : mixn * 2), mixn); if (a.pattern !== 'gate') a.pattern = 'burst'; }
     const defN = { spikes: { ring: 11, field: 12, fan: 9, cross: 8, spiral: 11, cage: 9, under: 7 }[a.form] || 10, strike: a.arch && !['meteor'].includes(a.arch) ? 6 : a.el === 'lightning' ? 5 : 6, orbit: 4, summon: 2, clone: 2, proj: a.pattern === 'spread' ? 5 : a.pattern === 'burst' ? 8 : a.pattern === 'ring' ? 10 : (a.when === 'during' ? 6 : 1), trap: 1 }[a.k];
-    a.n = Math.round(clamp(a.n || defN || 1, 1, a.k === 'summon' ? 5 : a.k === 'clone' ? 4 : a.k === 'orbit' ? 8 : a.k === 'spikes' ? 16 : 25)); if (a.k === 'spikes') a.n = Math.max(5, a.n);
+    a.n = Math.round(clamp(a.n || defN || 1, 1, a.k === 'summon' ? 5 : a.k === 'clone' ? 4 : a.k === 'orbit' ? 8 : ['spikes', 'wreck', 'rite'].includes(a.k) ? 16 : 25)); if (a.k === 'spikes') a.n = Math.max(5, a.n);
     if (a.k === 'orbit' && a.els) a.n = Math.max(1, Math.round(a.n / mixn));
     if (a.els && st) a.st0 = st; delete a.fl; if (!(a.step > 1)) delete a.step;
     if (a.k === 'summon' && a.s > 1.5) a.n = Math.min(a.n, 2);
@@ -554,14 +564,14 @@ function build(text) {
     a.st = st && !['wall', 'shield', 'heal'].includes(a.k) ? (st === 'heal' ? null : st) : ELEMENTS[a.el].st;
     if (st2 && st2 !== st) a.st2 = st2;
     let d = (DMG[a.k] || 0) * share * crit * weak * noDmg * (passive && every === 0 ? 0.7 : passive ? 0.65 : 1);
-    if (a.k === 'proj' || a.k === 'strike') d /= a.n ** (a.k === 'proj' ? 0.78 : 0.62);
+    if (a.k === 'wreck' || a.k === 'rite') d /= Math.max(1, a.n) ** 0.4; if (a.k === 'proj' || a.k === 'strike') d /= a.n ** (a.k === 'proj' ? 0.78 : 0.62);
     if (a.flurry) d = d * 1.35 / (a.flurry + 1.6); else if (a.els && !['proj', 'spikes', 'strike'].includes(a.k)) d /= mixn ** 0.75;
     if (a.k === 'orbit' || a.k === 'summon') d /= a.n ** 0.35;
     a.dmg = +(d * (a.s > 1.3 ? 1.12 : a.s < 0.8 ? 0.85 : 1)).toFixed(1);
     cost += (a.flurry ? 0.5 + a.flurry * 0.09 : 0) + (mixn - 1) * 0.35 + COST[a.k] * (a.k === 'build' ? BCOST[a.form] || 1 : 1) * (a.s > 1.3 ? 1.18 : 1) + (a.k === 'proj' || a.k === 'strike' ? Math.min(2.4, a.n * 0.12) : 0) + (a.homing ? 0.5 : 0) + (a.boom && a.k === 'proj' ? 0.7 : 0);
     for (const k of Object.keys(a)) if (a[k] === undefined || a[k] === null || a[k] === 0 && k !== 'dmg' && k !== 'color' && k !== 'pc') delete a[k];
   }
-  let busy = 0; for (const a of acts) { if (busy && !steady.has(a.k)) a.wait = +busy.toFixed(2); if (a.k === 'build' && BUILD_LIFT.has(a.form) && acts.length > 1) busy += 0.9; if (a.flurry) busy += a.flurry * 0.1 + 0.1; else if (a.k === 'proj' && a.n >= 8 && a.when !== 'during' && ['burst', 'gate'].includes(a.pattern)) busy += 1.1; } // a barrage finishes before the next part starts
+  let busy = 0; for (const a of acts) { if (busy && !steady.has(a.k)) a.wait = +busy.toFixed(2); if (a.wait0) { a.wait = a.wait0; delete a.wait0; continue; } if (a.k === 'build' && BUILD_LIFT.has(a.form) && acts.length > 1) busy += 0.9; if (a.flurry) busy += a.flurry * 0.1 + 0.1; else if (a.k === 'proj' && a.n >= 8 && a.when !== 'during' && ['burst', 'gate'].includes(a.pattern)) busy += 1.1; } // a barrage finishes before the next part starts
   const cdr = (find('cdr') || {}).cdr || 1;
   let cd = clamp((0.7 + cost * 0.95) * (crit > 1 ? 1.35 : 1) * cdr, 0.9, 14);
   if (trg === 'charge') cd *= 0.85;
@@ -569,18 +579,19 @@ function build(text) {
   if (['hurt', 'jump', 'onhit', 'kill', 'low', 'block'].includes(trg)) cd = Math.max(cd, 2.5);
   const spec = { v: 1, text: String(text).slice(0, 240), trigger: trg, every, dur, cd: +cd.toFixed(1), el: el || (acts[0] || {}).el || 'phys', col, key: (find('key') || {}).key || null, moves: moves.map((m) => ({ ...m, pow: +m.pow.toFixed(2) })), acts };
   spec.name = nameOf(spec, heads, T);
-  spec.style = acts.some((a) => a.k === 'melee') ? 'melee' : acts.some((a) => ['proj', 'beam', 'spray', 'chain', 'strike', 'wave', 'spikes'].includes(a.k) || a.k === 'build' && ['cage', 'maze'].includes(a.form)) ? 'ranged' : moves.length || acts.some((a) => a.k === 'grapple' || a.k === 'ride') ? 'move' : 'support';
+  for (const a of acts) { const E = ELEMENTS[a.el]; if (!E.base) continue; a.xe = a.el; a.el = E.base; a.tr = E.tr; if (a.pc === undefined) { a.pc = E.col; a.pc2 = E.col2; } } if (ELEMENTS[spec.el].base) { spec.xe = spec.el; spec.el = ELEMENTS[spec.el].base; }
+  spec.style = acts.some((a) => a.k === 'melee') ? 'melee' : acts.some((a) => ['proj', 'beam', 'spray', 'chain', 'strike', 'wave', 'spikes', 'wreck', 'rite'].includes(a.k) || a.k === 'build' && ['cage', 'maze'].includes(a.form)) ? 'ranged' : moves.length || acts.some((a) => a.k === 'grapple' || a.k === 'ride') ? 'move' : 'support';
   return spec;
 }
 
 const cap = (s) => s.replace(/_/g, ' ').replace(/\b[a-z]/g, (c) => c.toUpperCase());
 const colName = (a, h = a && a.pc) => { if (!a || h === undefined) return ''; if (a.pc2 !== undefined && h === a.pc && a.pc2 !== h) return colName(a, a.pc2) + ' and ' + colName({ pc: h }); for (const [, p, w] of COLOURS) if (p.c === h) return w.replace(/_/g, ' '); for (const k in ALSO_COLOUR) if (ALSO_COLOUR[k] === h) return k; return ''; };
-const KNOUN = { build: 'Build', melee: 'Strike', proj: 'Shot', beam: 'Beam', spray: 'Breath', chain: 'Arc', nova: 'Nova', strike: 'Storm', spikes: 'Spikes', zone: 'Field', tornado: 'Tornado', wave: 'Wave', wall: 'Wall', trap: 'Trap', summon: 'Pack', clone: 'Clones', shield: 'Shield', heal: 'Heal', grapple: 'Grapple', pull: 'Pull', push: 'Blast', orbit: 'Orbit', trail: 'Trail', aura: 'Aura', giant: 'Giant', invis: 'Cloak', power: 'Rage', ride: 'Ride', dance: 'Dance' };
+const KNOUN = { wreck: 'Wreck', rite: 'Spell', build: 'Build', melee: 'Strike', proj: 'Shot', beam: 'Beam', spray: 'Breath', chain: 'Arc', nova: 'Nova', strike: 'Storm', spikes: 'Spikes', zone: 'Field', tornado: 'Tornado', wave: 'Wave', wall: 'Wall', trap: 'Trap', summon: 'Pack', clone: 'Clones', shield: 'Shield', heal: 'Heal', grapple: 'Grapple', pull: 'Pull', push: 'Blast', orbit: 'Orbit', trail: 'Trail', aura: 'Aura', giant: 'Giant', invis: 'Cloak', power: 'Rage', ride: 'Ride', dance: 'Dance' };
 const MNOUN = { dash: 'Dash', leap: 'Leap', blink: 'Blink', fly: 'Flight', roll: 'Roll', spin: 'Spin', slam: 'Slam', speed: 'Sprint', slide: 'Slide' };
 function nameOf(spec, heads) {
   const a = spec.acts[0], hue = colName(spec.acts.find((x) => x.pc !== undefined)), noun = heads.find((h) => ['wpn', 'obj', 'veh', 'cre'].includes(h.c)), own = [...new Set(spec.acts.filter((x) => x.dmg && x.el !== 'phys').map((x) => x.el))], mix = (spec.acts.find((x) => x.els) || {}).els || (own.length > 1 ? own : null), adj = mix ? mix.length === 2 ? FUSE[[...mix].sort().join('+')] || ELEMENTS[mix[0]].adj + ' ' + ELEMENTS[mix[1]].name : 'Elemental' : ELEMENTS[spec.el].adj, FL = { punch: 'Fist', kick: 'Kick', stab: 'Stab', claw: 'Claw' };
-  const parts = hue ? [cap(hue)] : [];
-  let base = a && a.k === 'build' ? cap(BUILD_INFO[a.form] || a.form) : noun ? cap(noun.t.w).replace(a && a.k === 'proj' && a.n >= 10 && !/ss$/.test(noun.t.w) ? /s$/ : /$^/, '') : a ? a.flurry ? FL[a.style] || 'Blade' : a.k === 'spikes' && a.form === 'under' ? 'Eruption' : KNOUN[a.k] : '';
+  const parts = hue ? [cap(hue)] : [], pre = a && (WRECKS.get(a.pid) || SPELLS.get(a.pid)) || spec.moves[0] && spec.moves[0].pid && MOVES.get(spec.moves[0].pid); if (pre) { const own = a && a.pid || spec.moves[0].pid, el = ELEMENTS[a && a.el !== pre.el && a.el !== 'phys' && !(pre.el === undefined && a.el === 'arcane') ? a.el : 'phys'].adj; return [...parts, ...(el && !title(own).includes(el) ? [el] : []), title(own)].join(' ').slice(0, 34); }
+  let base = a && a.k === 'build' ? cap(BUILD_INFO[a.form] || title(a.form)) : noun ? cap(noun.t.w).replace(a && a.k === 'proj' && a.n >= 10 && !/ss$/.test(noun.t.w) ? /s$/ : /$^/, '') : a ? a.flurry ? FL[a.style] || 'Blade' : a.k === 'spikes' && a.form === 'under' ? 'Eruption' : KNOUN[a.k] : '';
   if (mix && adj) parts.push(adj); else if (adj && !base.toLowerCase().includes(ELEMENTS[spec.el].name.toLowerCase()) && !base.toLowerCase().includes(adj.toLowerCase())) parts.push(adj);
   if (base && !(a && a.k === 'nova' && spec.moves[0]?.m === 'slam' && !noun)) parts.push(base);
   if (spec.moves[0]) parts.push(MNOUN[spec.moves[0].m]);
@@ -591,20 +602,21 @@ function nameOf(spec, heads) {
 
 const STYLE = { slash: 'swings', overhead: 'brings down', chop: 'chops with', smash: 'smashes with', stab: 'stabs with', thrust: 'thrusts', uppercut: 'uppercuts with', punch: 'punches', kick: 'kicks', claw: 'claws with', whip: 'whips', whirl: 'spins with', grind: 'grinds with', bash: 'bashes with' };
 export function describe(spec) {
-  const L = [], E = (a) => (a.els ? a.els.length > 3 ? 'elemental' : a.els.map((e) => ELEMENTS[e].name.toLowerCase()).join(a.els.length > 2 ? '-' : ' and ') : ELEMENTS[a.el].name.toLowerCase());
+  const L = [], E = (a) => (a.els ? a.els.length > 3 ? 'elemental' : a.els.map((e) => ELEMENTS[e].name.toLowerCase()).join(a.els.length > 2 ? '-' : ' and ') : ELEMENTS[a.xe || a.el].name.toLowerCase());
   const FORM = { line: 'in a line', ring: 'in rings around you', fan: 'in a wide fan', cross: 'in four directions', spiral: 'in a spiral', cage: 'as a cage around the target', under: 'right under the target', field: 'all over the target area', zigzag: 'in a zigzag' };
-  const nm = (a) => cap(/gate|unlimited/.test(a.word) ? a.arch : a.word || a.arch || 'bolt').toLowerCase();
+  const nm = (a) => cap(/gate|unlimited/.test(a.word) || a.arch && MOVES.has(a.word) ? a.arch : a.word || a.arch || 'bolt').toLowerCase();
   const M = { dash: 'dashes forward', leap: 'leaps high', blink: 'teleports', fly: 'takes flight', roll: 'rolls', spin: 'spins', slam: 'slams the ground', speed: 'runs much faster', slide: 'slides fast' };
   const T = { press: '', charge: 'Hold to charge, release to unleash. ', passive: spec.every ? `Fires by itself every ${+spec.every.toFixed(1)} s. ` : 'Always on. ', toggle: 'Press to switch on and off. ', hurt: 'Triggers when you get hit. ', jump: 'Triggers when you jump. ', onhit: 'Every hit you land sets it off. ', block: 'Block a hit to set it off. ', kill: 'Triggers on a knockout. ', low: 'Triggers at low health. ' }[spec.trigger];
-  for (const m of spec.moves) L.push((m.dir < 0 && m.m !== 'speed' ? M[m.m].replace('forward', 'backward') : M[m.m]) + (m.hang ? ' and hangs in the air' : ''));
+  for (const m of spec.moves) L.push((!M[m.m] ? MOVE_SAY(m) + (m.dir < 0 ? ', in reverse' : '') : m.dir < 0 && m.m !== 'speed' ? M[m.m].replace('forward', 'backward') : M[m.m]) + (m.hang ? ' and hangs in the air' : ''));
   const SHAPE = { ladder: 'a ladder you can climb', bridge: 'a bridge ahead of you', ramp: 'a ramp to run up', stairs: 'a flight of stairs', spiral: 'a spiral staircase', steps: 'floating steps into the sky', tower: 'a tower that lifts you to the top, with a ladder', pillar: 'a pillar that lifts you high', platform: 'a platform under your feet', pyramid: 'a pyramid with you on top', fort: 'a fort around you', castle: 'a castle around you', house: 'a house around you', dome: 'a dome over you', bunker: 'a bunker around you', tunnel: 'a covered tunnel', cage: 'a cage around the target', barricade: 'a low wall to hide behind', maze: 'a maze around the target', trampoline: 'a trampoline', boost: 'a row of boost pads', slide: 'a tall slide', treehouse: 'a tree house with a ladder', path: 'a path under your feet, even over thin air' }, MATN = { plank: 'wooden', wood: 'wooden', stone: 'stone', brick: 'brick', metal: 'metal', gold: 'gold', glass: 'glass', plaster: 'marble', candy: 'gingerbread' };
   let onHit = 0;
   for (const a of spec.acts) {
-    const said = a.arch && a.word ? nm(a) : '', n = a.n > 1 ? a.n + ' ' : /[^s]s$/.test(said) && a.k === 'proj' ? '' : 'a '; const e = (colName(a) ? colName(a) + ' ' : '') + (a.el === 'phys' || said.includes(E(a)) ? '' : E(a) + ' ');
+    const said = a.arch && a.word && !a.pid ? nm(a) : '', n = a.n > 1 ? a.n + ' ' : /[^s]s$/.test(said) && a.k === 'proj' ? '' : 'a '; const e = (!(a.xe && a.pc === ELEMENTS[a.xe].col) && colName(a) ? colName(a) + ' ' : '') + (a.el === 'phys' || said.includes(E(a)) ? '' : E(a) + ' ');
     const big = a.s >= 2 ? 'giant ' : a.s > 1.3 ? 'big ' : a.s < 0.8 ? 'tiny ' : '';
     const t = {
+      wreck: () => WRECK_SAY(WRECKS.get(a.pid), a, big + e), rite: () => SPELL_SAY(SPELLS.get(a.pid), a, big + e),
       spikes: () => `drives ${big}${e}${a.arch ? nm(a).replace(/s$/, '') + 's' : ['fire', 'water', 'lightning', 'wind', 'plasma', 'smoke', 'sound'].includes(a.el) ? 'pillars' : 'spikes'} up from the ground ${FORM[a.form]}`,
-      build: () => 'builds ' + (SHAPE[a.form] || 'a wall').replace(/^a /, 'a ' + big + e + (a.mat ? MATN[a.mat] + ' ' : '')).replace(/^floating/, e + 'floating'),
+      build: () => 'builds ' + (SHAPE[a.form] || (NEW_BUILDS.has(a.form) ? 'a ' + title(a.form).toLowerCase() : 'a wall')).replace(/^a (.*)/, (_, t) => 'a ' + big + (t.startsWith(e.trim()) ? '' : e) + (a.mat && !e.includes(a.mat) && !t.includes(MATN[a.mat] ?? a.mat) ? (MATN[a.mat] ?? a.mat) + ' ' : '') + t).replace(/^floating/, e + 'floating') + BUILD_SAY(a.form),
       melee: () => a.flurry ? `lands ${a.flurry} rapid ${big}${e}${{ punch: 'punches', kick: 'kicks', stab: 'stabs', claw: 'claw swipes' }[a.style] || 'hits'}${a.arch ? ' with a ' + nm(a) : ''} and a finisher` : `${STYLE[a.style] || 'swings'} ${a.arch ? 'a ' + big + e + nm(a) : 'with ' + big + (e || 'raw ') + 'force'}`,
       proj: () => `${a.pattern === 'gate' ? 'opens a barrage of' : a.ram ? 'sends' : 'launches'} ${n}${a.homing ? 'homing ' : ''}${a.bounce ? 'bouncing ' : ''}${big}${e}${a.arch === 'orb' ? 'bolt' : a.held ? 'shot' : nm(a)}${a.n > 1 && !nm(a).endsWith('s') ? 's' : ''}${a.boom ? ' that explode' + (a.n > 1 ? '' : 's') : ''}`,
       beam: () => `fires a ${big}${e}beam`, spray: () => `breathes ${e || 'force '}in a cone`, chain: () => `arcs ${e || 'lightning '}between targets`,
@@ -616,11 +628,23 @@ export function describe(spec) {
     }[a.k];
     const z = t(); if (a.when === 'hit') { onHit++; L.push((onHit > 1 ? '' : 'every hit ') + z.replace('around you', 'around them')); } else L.push(z);
   }
-  const s = spec.acts.find((a) => a.dmg && a.st && (a.k !== 'build' || !['knock', 'launch'].includes(a.st))); if (s) L.push(s.k === 'build' ? (ST_LABEL[s.st] || s.st) + ' whoever touches it' : ST_LABEL[s.st] || s.st);
+  const s = spec.acts.find((a) => a.dmg && a.st && (a.k !== 'build' || !['knock', 'launch'].includes(a.st))); const tr = spec.acts.find((a) => a.tr && a.dmg); if (s) L.push(s.k === 'build' ? (ST_LABEL[s.st] || s.st) + ' whoever touches it' : ST_LABEL[s.st] || s.st);
+  if (tr) L.push(TRAITS[tr.tr]);
   const j = L.length > 1 ? L.slice(0, -1).join(', ') + ' and ' + L.at(-1) : L[0] || '';
   const out = (T + j.replace(/s that explodes/, 's that explode').charAt(0).toUpperCase() + j.slice(1) + '.').replace(/\b(\w+) (?=\1\b)/gi, '').replace(/ {2,}/g, ' ');
   return out.replace(/\ba (?=(?:(?:giant|big|tiny|homing|bouncing) )*\w*s\b(?<!ss|us)(?: that|,| and|\.))/g, '').replace(/\ba (?=[aeio])/g, 'an ');
 }
+
+const BUILD_SAY = (f) => { const B = NEW_BUILDS.get(f); return !B ? '' : B.lift ? ' that carries you to the top' : { tower: ' in front of you', stair: ' to climb', bridge: ' ahead of you', ring: ' around you', row: ' in front of you', arch: ' to run through', pix: ' to hide behind', pads: { bounce: ' that throw you into the air', boost: ' that speed you up', mixed: ' that bounce and boost' }[B.args[2]] || ' to jump across' }[B.gen] || ' to stand on or hide behind'; };
+const TOOL_SAY = { drop: ['drops', 'from the sky'], rise: ['drives', 'up out of the ground'], swing: ['swings', 'through everything'], ram: ['rams', 'straight through'], bore: ['drills down with', ''], beam: ['burns down with', ''], quake: ['cracks the ground with', ''], blast: ['sets off', ''], crush: ['crushes things between', ''], saw: ['cuts through with', ''] }, PAT_SAY = { line: 'in a line', twin: 'in two lines', zigzag: 'in a zigzag', snake: 'in a winding line', fan: 'in a fan', wedge: 'in an arrowhead', tunnel: 'boring a tunnel', uphill: 'climbing as it goes', rows: 'row by row', sweep: 'in a wide sweep', around: 'all around you', comet: 'racing in from far away', cross: 'in a cross', ring: 'in a ring', burst: 'in growing rings', spiral: 'spiralling outward', inward: 'spiralling inward', grid: 'in a grid', star: 'in a star', square: 'in a square', triangle: 'in a triangle', scatter: 'all over the place', pound: 'again and again on one spot', climb: 'from the ground to the roof', topple: 'from the roof to the ground', sides: 'from side to side', eight: 'in a figure of eight', heart: 'in a heart', pincer: 'closing in like a claw', bars: 'in stripes', corners: 'on every corner', hunt: 'following the target' }, FLING_SAY = { up: 'throws the rubble up', out: 'blows the rubble outward', in: 'sucks the rubble in', spin: 'whirls the rubble around', away: 'hurls the rubble ahead', back: 'pulls the rubble back', side: 'sweeps the rubble aside', float: 'makes the rubble float', drop: 'slams the rubble down' };
+const plain = (x) => ({ candycane: 'candy cane', icecream: 'ice cream', rocketride: 'rocket', quad: 'beast', heli: 'helicopter', ufo: 'flying saucer', pan: 'frying pan', greataxe: 'great axe', plushie: 'plush toy', net: 'web' }[x] || cap(x).toLowerCase());
+const WRECK_THING = { rise: 'pillars', beam: 'beams of light', quake: 'tremors', blast: 'blasts', crush: 'walls of rock', bore: 'drills', saw: 'saws', drop: 'boulders', swing: 'wrecking balls', ram: 'boulders' }, many = (s) => (/s$|^(fish|slime)$/.test(s) ? s : /[^aeiou]y$/.test(s) ? s.slice(0, -1) + 'ies' : /ch$|sh$|x$/.test(s) ? s + 'es' : s + 's');
+const WRECK_SAY = (D, a, e) => { const [v, z] = TOOL_SAY[D.tool]; return `${v} ${a.n} ${e}${a.arch ? many(plain(a.arch)) : WRECK_THING[D.tool]} ${z ? z + ' ' : ''}${PAT_SAY[D.pat]}, ${FLING_SAY[D.fling] || 'breaks what it hits'}`; };
+const PATH_SAY = { helix: 'in a spinning spiral', snake: 'in a snaking line', pinwheel: 'out in a pinwheel', halo: 'around you, then at the target', rain: 'raining down on the target', converge: 'closing in from every side', fountain: 'up and over like a fountain', curtain: 'in a wide row', sidesweep: 'sweeping in from the side', orbitin: 'circling closer and closer', loop: 'out and around in a loop', infinity: 'in a figure of eight', steps: 'in rising steps', vee: 'in a V', cross: 'in four directions', scissor: 'crossing from both sides', dive: 'up, then diving at the target', pillar: 'in a stack that falls over', bloom: 'opening like a flower', clock: 'turning like clock hands', mortar: 'in high arcs', weave: 'weaving past each other', comet: 'over your shoulder from the sky', swarm: 'in a wild swarm', spiralout: 'one by one in a spiral', gate: 'out of a floating ring', pendulum: 'swinging side to side', hop: 'hopping along the ground', geyser: 'up from under the target', star: 'tracing a star', box: 'tracing a square', whip: 'cracking around like a whip', tube: 'in a wide tube', lasso: 'as a lasso that tightens', yoyo: 'out and back like a yo-yo', crown: 'dropping like a crown', drill: 'in a tight drill', tide: 'in a rolling tide' }, END_SAY = { boom: ' that explode', pool: ', leaving a pool', spikes: ', ending in spikes', ring: ', ending in a blast', bolt: ', ending in a strike from above', hole: ', ending in a black hole', twister: ', ending in a tornado', wall: ', ending in a wall', cage: ', ending in a cage of spikes' };
+const SPELL_SAY = (D, a, e) => { const w = a.arch && a.arch !== 'orb' ? plain(a.arch) : 'bolt', b = D.end === 'boom'; return `sends ${a.n > 1 ? a.n : 'a'} ${e}${a.n > 1 ? many(w) : w}${b ? (a.n > 1 ? END_SAY.boom : ' that explodes') : ''} ${PATH_SAY[D.path]}${b ? '' : END_SAY[D.end] || ''}`; };
+const POSE_SAY = { flip: 'front flip', flip2: 'double front flip', flip3: 'triple front flip', back: 'backflip', back2: 'double backflip', twist: 'full twist', twist2: 'double twist', twist4: 'whirling spin', cart: 'cartwheel', cart2: 'double cartwheel', cartl: 'reverse cartwheel', cork: 'corkscrew', cork2: 'double corkscrew', barrel: 'barrel roll', layout: 'headfirst dive', hand: 'handspring', lean: 'hard lean' }, TRACK_SAY = { dart: 'darts forward', lunge: 'lunges', hop: 'hops forward', bound: 'bounds up and forward', vault: 'vaults over what is ahead', tower: 'shoots straight up', skim: 'skims along the ground', charge: 'charges a long way', zig: 'zigzags forward', zag: 'zigzags very fast', left: 'slips to the left', right: 'slips to the right', hook: 'curves in from the right', arc: 'swings round in an arc', ringrun: 'runs a full circle', retreat: 'slides back out of reach', backjump: 'jumps back', feint: 'fakes a step back, then darts in', skip: 'skips three times', pounce: 'pounces', dive: 'jumps and dives down', hang: 'rises, hangs in the air and drops', swoop: 'swoops down and up again', corkup: 'spirals upward', airsteps: 'climbs three steps of thin air', sling: 'pulls back, then slings forward', stutter: 'moves in four quick stops', crossover: 'crosses from side to side', square: 'moves in a square', triangle: 'moves in a triangle', drop: 'jumps and stamps down', rocket: 'blasts high into the air', glide: 'jumps and glides', backloop: 'loops back over and strikes forward', pogo: 'bounces twice, higher each time', comet: 'arcs up and crashes down ahead', drift: 'drifts around a corner', creep: 'glides backward', blinkstep: 'flashes forward twice', ricochet: 'bounces from side to side', hover: 'floats up and drifts', roundabout: 'circles once, then shoots forward', ramp: 'runs up and takes off', plunge: 'rises high and plunges', sidehop: 'hops right, then left', stall: 'jumps, stalls and strikes' };
+const MOVE_SAY = (m) => { const M = MOVES.get(m.pid); return M ? TRACK_SAY[M.path] + (M.pose ? ' with a ' + POSE_SAY[M.pose] : '') : 'moves'; };
+export { PATH_SAY, PAT_SAY, TRACK_SAY };
 
 // Prompts for bots, hints and the "surprise me" button.
 export const EXAMPLES = ['dashing with a fire trail', 'driving an ice car always and freeze people touching it', 'leap and create fire ball projectiles while I fly', 'fire sword that gains charge while I hold and does a super hit when I release', 'grappling hook that pulls me with a boost', '20 lightning spawn spell', 'throw a giant exploding piano', 'sword strike swipe dash', 'summon 3 ice wolves', 'homing fireworks burst', 'ground slam with ice spikes wave', 'arrow barrage', 'fire and ice punch barrage', 'ice spikes erupt from the ground', 'fire punch then ice kick then lightning uppercut', 'laser eyes beam', 'black hole that sucks enemies in', 'spinning axe tornado', 'turn into a polar bear', 'orbit 6 flaming swords around me', 'meteor shower', 'snow breath that slows', 'teleport then explode with shadow', 'rocket boots flight dropping bombs', 'whip that pulls and shocks', 'ice wall', 'boomerang candy cane', 'giant hammer smash shockwave', 'machine gun snowballs', 'poison trail always', 'thunder spear throw', 'when hit explode with frost', 'ride a dragon that breathes fire', 'scythe slash that steals life'];
@@ -633,7 +657,12 @@ const POOL = {
   ride: ['car', 'sled', 'motorbike', 'polar bear', 'reindeer', 'snowboard', 'tank', 'horse', 'shopping cart'],
   mv: ['dash', 'leap', 'backflip', 'teleport', 'roll', 'ground pound', 'slide'],
 };
+/** Something from the 2,000 item pack. Elements get a weapon or thing to go with them. course: only moves and builds to climb. */
+export function packPrompt(r = Math.random, course) {
+  const S = pick(PACK.filter((x) => (course ? ['move', 'build'] : ['element', 'wreck', 'spell', 'move', 'build']).includes(x.kind)), r), t = pick(S.list, r); return S.kind === 'element' ? `${t} ${pick(pick([POOL.mel, POOL.obj, ['punch barrage', 'beam', 'nova', 'tornado', 'orbit', 'wave', 'breath']], r), r)}` : t;
+}
 export function randomPrompt(r = Math.random, kind) {
+  if (!kind && r() < 0.35) return packPrompt(r);
   if (!kind && r() < 0.5) return pick(ALL_IDEAS, r);
   const e = pick(POOL.el, r), k = kind || pick(['mel', 'mel', 'dashmel', 'obj', 'obj', 'rain', 'cre', 'mv', 'mvshoot', 'beam', 'charge', 'nova', 'ride', 'orbit', 'wave', 'barrage', 'spikes', 'mix', 'misc'], r);
   switch (k) {

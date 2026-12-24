@@ -33,7 +33,9 @@ Blocking stops most of the damage from the front and slowly wears your guard dow
 
 ## The attack forge
 
-It reads about 7,400 words and combines them: weapons, creatures, vehicles, elements, moves, sizes, counts and triggers. The ability menu also has 2,150 ready-made ideas to search, filter by theme and tap to use (`src/forge/ideas.js` and `src/forge/more-ideas.js`).
+It reads about 9,400 words and combines them: weapons, creatures, vehicles, elements, moves, sizes, counts and triggers. The ability menu also has 2,150 ready-made ideas to search, filter by theme and tap to use (`src/forge/ideas.js` and `src/forge/more-ideas.js`).
+
+On top of that there are 2,000 named pieces in `src/forge/pack/`: 400 elements (own colours, status and trait), 400 builds (own blueprint), 400 kinds of destruction (pattern, tool and where the rubble flies), 400 spells (flight path and ending) and 400 moves (path, body turn and hit). Every name works inside any sentence, such as `wyvern flame sword` or `gainer kick then piano drop`, and the Browse button on the forge screen lists them all. A test checks that no two are the same.
 
 Some things to try: `punch barrage`, `fire arrow barrage`, `ice spike cage`, `lava spikes under them`, `fire and ice beam`, `elemental explosion`, `ice punch then hammer smash`. Hitting someone who already carries one element with another sets off a reaction: ice then fire melts, ice then a heavy hit shatters, water then lightning electrocutes, fire then wind makes a firestorm.
 
@@ -61,7 +63,7 @@ Fight, Team fight, King of the hill, Race, Parkour, Rising tide, Keep the crown,
 ```
 npm install
 npm run build     # writes index.html
-npm test          # forge words, all 2,150 ideas, leap heights, barrages and combos, on-hit effects, blocking and building, walking after every ability, every map beatable, full bot matches
+npm test          # forge words, all 2,150 ideas, all 2,000 pack items, leap heights, barrages and combos, on-hit effects, blocking and building, walking after every ability, every map beatable, full bot matches
 ```
 
 `tests/dev/` has tools that need Chrome: screenshots, frame timing, memory, and a real two-browser online test (`node tests/dev/online.mjs duo 2`).

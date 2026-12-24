@@ -3,6 +3,7 @@
 import { V, Q, clamp, smooth } from './util.js';
 import { G } from './groups.js';
 import * as THREE from 'three';
+import { extend } from './more-builds.js';
 
 export const MAT_HP = { snow: 34, ice: 48, wood: 52, plank: 46, brick: 85, stone: 95, metal: 140, candy: 48, gold: 110, glass: 18, plaster: 60 };
 /** What an element is built out of when the idea does not say. */
@@ -39,7 +40,7 @@ export const BUILDS = {
   slide: { name: 'Slide', life: 15, at: 'under', lift: 1, H: 4.2, make: (S, x) => { const H = x.H, a = 0.46, L = H / Math.sin(a), D = H / Math.tan(a); return [box(0, H - 0.4, -0.2, 2.6, 0.4, 2.4), box(0, H / 2 - 0.17, 1 + D / 2, 2.2, 0.26, L + 0.2, { pitch: a, role: 'boost' }), deco(-1.15, H / 2 + 0.1, 1 + D / 2, 0.14, 0.5, L, { pitch: a }), deco(1.15, H / 2 + 0.1, 1 + D / 2, 0.14, 0.5, L, { pitch: a }), box(0, 0, -0.6, 1.3, H - 0.4, 1.3), ladder(0, 0, -1.46, H)]; } },
   treehouse: { name: 'Tree House', life: 16, at: 'front', off: 2.6, make: () => { const H = 4; return [box(0, 0, 0, 1, H, 1, { rise: 1 }), box(0, H, 0, 4.2, 0.28, 4.2, { d: 0.2, on: [0] }), box(-2, H + 0.28, 0, 0.16, 0.8, 4.2, { d: 0.26, on: [1] }), box(2, H + 0.28, 0, 0.16, 0.8, 4.2, { d: 0.26, on: [1] }), box(0, H + 0.28, 2, 4, 0.8, 0.16, { d: 0.26, on: [1] }), deco(0, H + 0.2, 0, 0.8, 2.6, 0.8, { on: [1] }), deco(0, H + 2.6, 0, 3.8, 0.9, 3.8, { d: 0.3, leaf: 1, on: [1] }), deco(0, H + 3.5, 0, 2.5, 0.8, 2.5, { d: 0.36, leaf: 1, on: [1] }), ladder(0, 0, -2.18, H + 0.28, { d: 0.2, on: [1] })]; } },
 };
-export const FORMS = Object.keys(BUILDS);
+export const FORMS = Object.keys(BUILDS); extend(BUILDS);
 
 const e4 = new THREE.Euler(), q0 = Q(), UP = V(0, 1, 0);
 /** Where a build goes: origin on the ground, the way it faces, and how tall there is room for. */
