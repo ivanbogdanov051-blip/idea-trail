@@ -1,6 +1,7 @@
 // Computer players: path over the walk grid, chase the mode's goal, fight when it helps.
 import { V, clamp, wrap, fwd, damp, dampA } from './util.js';
 import { G } from './groups.js';
+import { flierOf } from './flight.js';
 const t1 = V();
 /** How far each kind of travel takes a bot: nearest, furthest, steepest climb. */
 const REACH = { glide: [11, 46, -0.02], rail: [10, 46, 0.35], jetpack: [10, 42, 0.5], board: [12, 60, 0.05], swing: [12, 28, 0.15], zip: [9, 40, 0.9], portal: [7, 26, 0.9], pearl: [8, 22, 0.35], cannon: [14, 25.5, 0], cyclone: [10, 45, 0.1], grapple: [7, 30, 0.9] };
@@ -15,7 +16,7 @@ export class Bot {
     // aim
     const tgt = goal.ball ? null : foe, D = tgt ? tgt.pos.distanceTo(p.pos) : 99; if (tgt && D < 26) { t1.copy(tgt.pos).addScaledVector(tgt.vel, Math.min(0.35, D / 40)).sub(p.pos); const err = (1 - p.skill) * 0.22; p.aimYaw = dampA(p.aimYaw, Math.atan2(t1.x, t1.z) + Math.sin(this.wob * 1.7) * err, 9, dt); p.aimPitch = damp(p.aimPitch, Math.atan2(t1.y, Math.hypot(t1.x, t1.z)) + Math.cos(this.wob * 1.3) * err * 0.4, 8, dt); } else { p.aimYaw = dampA(p.aimYaw, Math.atan2(I.x, I.z) || p.yaw, 6, dt); p.aimPitch = damp(p.aimPitch, 0, 5, dt); }
     if (goal.smash && this.toy) { const b = this.toy; if (b.p.distanceTo(p.pos) < 7) { p.aimYaw = Math.atan2(b.p.x - p.pos.x, b.p.z - p.pos.z); p.aimPitch = clamp(Math.atan2(b.p.y - p.pos.y - 1.4, Math.hypot(b.p.x - p.pos.x, b.p.z - p.pos.z)), -0.6, 0.8); } }
-    this.steer(dt, goal, foe, D); this.fight(dt, goal, foe, D); this.guard(dt, goal, foes);
+    this.steer(dt, goal, foe, D); this.wing(goal); this.fight(dt, goal, foe, D); this.guard(dt, goal, foes);
   }
   /** Sees a swing or a shot coming and, if quick enough, raises the guard towards it. */
   guard(dt, goal, foes) {
@@ -64,6 +65,12 @@ export class Bot {
     // sliding fast over ice: brake against sideways drift
     const v = p.floor && p.floor.block && p.floor.block.mat === 'ice' ? 0.12 : 0; if (v) { const along = p.vel.x * dx + p.vel.z * dz, sx = p.vel.x - dx * along, sz = p.vel.z - dz * along; dx -= sx * v; dz -= sz * v; }
     const q = Math.hypot(dx, dz) || 1; I.x = dx / q * slow; I.z = dz / q * slow; I.jump = jump;
+  }
+  /** With wings, a jetpack or plain flight: catch yourself when there is nothing below, and take the straight way to the next checkpoint. */
+  wing(goal) {
+    const p = this.p, w = this.w, I = p.in, id = flierOf(p); if (!id || id === 'board' || id === 'cyclone' || p.mv) return; const up = id !== 'glide' || this.wob * 2.6 % 1 < 0.4;
+    if (goal.course) { const C = w.map.checks, c = C[Math.min(p.cp, C.length - 1)], dx = c.x - p.pos.x, dz = c.z - p.pos.z, d = Math.hypot(dx, dz) || 1, o = { x: p.pos.x, y: p.pos.y + 1, z: p.pos.z }, dy = c.y + 1.6 - o.y, L = Math.hypot(d, dy), h = w.ray(o, { x: dx / L, y: dy / L, z: dz / L }, Math.max(0.1, L - 1), G.qStatic); if (!h || h.d > 3 || p.flyM) { const k = d < 1.5 ? d / 1.5 : 1; I.x = dx / d * k; I.z = dz / d * k; p.aimYaw = Math.atan2(dx, dz); p.aimPitch = 0; const wall = h && h.d < 5; I.block = d < 2.5 && p.pos.y > c.y + 2.5 && !!p.flyM; I.jump = !I.block && (p.ground || p.pos.y < c.y + (d > 3 ? 1.2 : 0.2) || !!wall) && (p.ground || up); return; } }
+    if (!p.ground && p.vel.y < -1.5 && !w.ray({ x: p.pos.x, y: p.pos.y + 0.5, z: p.pos.z }, { x: 0, y: -1, z: 0 }, 5, G.qStatic)) I.jump = up;
   }
   safe(dx, dz) { const p = this.p, L = Math.hypot(dx, dz) || 1, s = 1.1 + Math.hypot(p.vel.x, p.vel.z) * 0.16; return !!this.w.ray({ x: p.pos.x + dx / L * s, y: p.pos.y + 0.8, z: p.pos.z + dz / L * s }, { x: 0, y: -1, z: 0 }, 3.6, G.qStatic); }
   /** Hold back while a swinging log or hammer is over the next step. */

@@ -1,5 +1,6 @@
 // Big moves with rules of their own (src/sim/feats.js), and perks that change what every hit or every block does.
 
+import { FIELD_FEATS, FIELD_WORDS, FIELD_RX } from './field-words.js';
 /** name, what it costs, what it does. style tells the computer players when to use it. */
 export const FEATS = {
   peel: { name: 'Banana Peel', dmg: 7, cost: 1.3, each: 0.45, style: 'support', max: 8 },
@@ -11,16 +12,18 @@ export const FEATS = {
   rip: { name: 'Map Throw', dmg: 27, cost: 2.9, style: 'ranged', max: 1 },
   ripput: { name: 'Map Wall', dmg: 10, cost: 2.7, style: 'support', max: 1 },
   ripany: { name: 'Map Piece', dmg: 27, cost: 3, style: 'ranged', max: 1 },
+  ...FIELD_FEATS,
 };
 const f = (form, words, x = {}) => ['act', { act: 'feat', form, ...x }, words];
 export const FEAT_WORDS = [
   f('peel', 'banana_peel banana_skin peel_of_a_banana slippery_peel slippery_banana banana_trap banana_slip_trap'),
   f('orbital', 'orbital_beam orbital_laser orbital_strike orbital_cannon orbital_ray sky_beam sky_laser space_laser space_beam satellite_beam satellite_laser satellite_strike beam_from_orbit sun_beam_strike heaven_beam pillar_of_light_strike', { el: 'plasma' }),
-  f('drive', 'enemy_ride'), f('hurl', 'enemy_throw human_throw body_throw judo_throw giant_swing suplex'), f('rip', 'map_throw'), f('ripput', 'map_wall'), f('ripany', 'map_piece'),
+  f('drive', 'enemy_ride'), f('hurl', 'enemy_throw human_throw body_throw judo_throw giant_swing suplex'), f('rip', 'map_throw'), f('ripput', 'map_wall'), f('ripany', 'map_piece'), ...FIELD_WORDS,
 ];
 const FOE = "(?:(?:the|a|an|my|nearest|closest|any|random|another|other|one|of|up|on|onto|over)\\s+)*(?:enem(?:y|ies)|them|people|person|him|her|someone|somebody|everyone|players?|opponents?|rivals?|foes?|target|victim)(?:'?s (?:mind|body|back|shoulders))?", PIECE = '(?:(?:off|out|up|away|a|an|the|big|huge|giant|whole|large|small|some)\\s+)*(?:pieces?|peaces?|peices?|chunks?|slabs?|parts?|blocks?|bits?|lumps?|section)\\s+(?:(?:out|off|up|away)\\s+)?(?:(?:of|from|the|my|this)\\s+)*(?:map|ground|floor|earth|island|world|arena|walls?|terrain|land|level|building|street|road)', THROW = '(?:throw|toss|hurl|fling|yeet|chuck|launch|slam|lob|swing)(?:s|es|ing|er|n)?', TAKE = '(?:break|brek|rip|tear|pull|cut|carve|grab|take|dig|lift|pick|snap|smash|pluck|yank|steal)(?:s|k|p|t)?(?:ing|ping|king|ting|es)?';
 const ELW = '(?:fire|fiery|burning|flaming|ice|icy|frozen|snowy|lightning|electric|lava|poison|toxic|shadow|dark|light|magic|water|wind|acid|crystal|metal|gold|golden)';
 const RX = [
+  ...FIELD_RX,
   // "breaking a piece of the map and placing or throwing it"
   [new RegExp(`\\b(?:i\\s+)?${TAKE}\\s+${PIECE}\\b(.*)$`), (m, rest) => { const put = /\b(plac\w+|put\w*|set\w*|stand\w*|plant\w*|build\w*|wall|cover|shield|bridge|drop\w*|hide)\b/.test(rest), hurl = new RegExp(`\\b${THROW}\\b`).test(rest); return (put && hurl ? ' map piece' : put ? ' map wall' : ' map throw') + keep(rest) + keep(m, 1); }],
   [new RegExp(`\\b(?:i\\s+)?${THROW}\\s+(?:an? |the )?(${ELW})\\s+${PIECE}\\b`), (m, x) => ` ${x} map throw` + keep(m, 1)],

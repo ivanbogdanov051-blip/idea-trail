@@ -15,6 +15,8 @@ import { along } from '../sim/race-modes.js';
 import { wreckHit } from './pack-view.js';
 import { model } from './models.js';
 import { FEAT_HOOKS } from './feats-view.js';
+import { FIELD_HOOKS } from './fields-view.js';
+import { ULT_HOOKS } from './ults-view.js';
 import { warm } from './rigs.js';
 import { B } from '../sim/skeleton.js';
 import { G } from '../sim/groups.js';
@@ -167,4 +169,4 @@ export class Stage {
   adapt(dt) { // match resolution to the machine: fast down, slow and cautious back up
     if (dt > 0.19) return; this.ft = damp(this.ft, dt * 1000, 3, dt); this.t2 = (this.t2 || 0) + dt; if ((this.ad = (this.ad || 0) + dt) < 0.9) return; this.ad = 0; const min = this.tier ? 0.62 : 0.5, f = this.ft; if (f > 20.5 && this.res > min) { this.cap = this.res; this.capT = this.t2 + 40; this.res = clamp(this.res * clamp(Math.sqrt(17 / f), 0.72, 0.95), min, 1); this.size(); this.up = 0; } else if (f < 17.8 && this.res < 1 && (this.up = (this.up || 0) + 1) > 4) { const n = Math.min(1, this.res + 0.06); if (this.t2 > (this.capT || 0) || n < this.cap - 0.03) { this.res = n; this.size(); } this.up = 0; } else if (f > 30 && this.tier > 0 && this.res <= min && !this.lock) this.wantLower = true; }
 }
-Object.assign(Stage.prototype, FEAT_HOOKS);
+Object.assign(Stage.prototype, FEAT_HOOKS, FIELD_HOOKS, ULT_HOOKS);

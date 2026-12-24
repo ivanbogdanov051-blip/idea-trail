@@ -2,6 +2,8 @@
 // As everywhere, all machines run the same effect from the same event, and the caster's machine decides what it hits.
 import { V, clamp, damp, fwd } from './util.js';
 import { G } from './groups.js';
+import { fieldForms } from './fields.js';
+import { ultForms } from './ults.js';
 const t1 = V(), t2 = V(), t3 = V(), arr = (v) => [v.x, v.y, v.z].map((x) => Math.round(x * 100) / 100), DOWN = { x: 0, y: -1, z: 0 };
 const MATS = ['snow', 'ice', 'wood', 'plank', 'brick', 'stone', 'metal', 'roof', 'plaster', 'candy', 'gold', 'glass', 'green', 'rock'], SOLID = { roof: 'brick', green: 'wood', rock: 'stone', cloth: 'plank' };
 const floorAt = (w, x, y, z, len = 30) => { const h = w.ray({ x, y, z }, DOWN, len, G.qStatic); return h ? y - h.d : null; };
@@ -113,8 +115,8 @@ export function featMakers({ base, area, strikeAt, gust, make }) {
       } });
     },
   };
-  FORMS.ripput = FORMS.ripany = FORMS.rip;
-  return { feat(w, p, a, x) { return FORMS[a.form] && FORMS[a.form](w, p, a, x); } };
+  FORMS.ripput = FORMS.ripany = FORMS.rip; const E = fieldForms({ base, area, strikeAt, gust, make }); Object.assign(FORMS, E.F, ultForms({ base, area, strikeAt, gust, make }));
+  return { hoist: E.hoist, feat(w, p, a, x) { return FORMS[a.form] && FORMS[a.form](w, p, a, x); } };
 }
 /** Computer players steer whoever they ride towards the nearest edge. */
 function toEdge(w, p, q) { if (!((p.edgeT = (p.edgeT || 0) - 1 / 60) > 0)) { p.edgeT = 0.35; let best = null, bd = 99; for (let i = 0; i < 12; i++) { const g = i / 12 * 6.283, dx = Math.sin(g), dz = Math.cos(g); for (let r = 2; r < 15; r += 1.6) if (floorAt(w, q.pos.x + dx * r, q.pos.y + 1, q.pos.z + dz * r, 7) === null) { if (r < bd) { bd = r; best = [dx, dz]; } break; } } p.edge = best || [Math.sin(q.yaw), Math.cos(q.yaw)]; } p.in.x = p.edge[0]; p.in.z = p.edge[1]; p.in.jump = false; }

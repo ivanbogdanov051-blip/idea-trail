@@ -5,10 +5,10 @@ import { G } from './groups.js';
 import { ELEMENTS } from '../forge/elements.js';
 import { raise, dropPiece, gapTo, pathTile, BUILDS } from './builds.js';
 import { packMakers, startPath, trait, trackTime, unfold } from './pack-acts.js';
-import { TRIPS, startTrip, steadyTrip, tripTime, travelMakers } from './travel.js';
+import { TRIPS, startTrip, steadyMove, lasting, tripTime, travelMakers } from './travel.js';
 import { featMakers, prepare } from './feats.js';
 
-export const MOVE = { dash: [0.24, 27], leap: [4, 0], blink: [0, 9], fly: [3, 0], roll: [0.5, 14], spin: [0.8, 0], slam: [3, 0], speed: [0, 0], slide: [0.85, 18], dance: [2.4, 0], grapple: [1.5, 27], path: [0.6, 0], trip: [3, 0] };
+export const MOVE = { dash: [0.24, 27], leap: [4, 0], blink: [0, 9], fly: [5, 0], roll: [0.5, 14], spin: [0.8, 0], slam: [3, 0], speed: [0, 0], slide: [0.85, 18], dance: [2.4, 0], grapple: [1.5, 27], path: [0.6, 0], trip: [3, 0] };
 const KB = { melee: 8, proj: 6, beam: 1, spray: 1.4, chain: 5, nova: 11.5, strike: 8, zone: 0.6, tornado: 6, wave: 10.5, trap: 12, orbit: 6.5, ride: 12, aura: 1, trail: 0.5, push: 14, pull: -11, spikes: 9, build: 8, wreck: 8, rite: 5 };
 const HEAVY = new Set(['smash', 'overhead', 'uppercut', 'kick', 'bash', 'chop']);
 const FLURRY = 0.1, FLURRY_STYLE = { punch: ['punch', 'punchL'], kick: ['kick', 'punchL', 'kick', 'punch'], slash: ['slash', 'overhead', 'slash', 'uppercut'], stab: ['stab', 'thrust'], thrust: ['thrust', 'stab'], claw: ['claw', 'slash'], hit: ['punch', 'punchL', 'kick'] };
@@ -17,6 +17,8 @@ const GRAV = { orb: 2, arrow: 6, bullet: 0, missile: 0, crescent: 0, meteor: 6, 
 const SPEED = { orb: 27, arrow: 44, bullet: 62, missile: 24, crescent: 24, firework: 25, boomerang: 22, shuriken: 38, icicle: 32, star: 30, crystal: 30, card: 36 };
 const t1 = V(), t2 = V(), t3 = V(), UP = V(0, 1, 0);
 const arr = (v) => [Math.round(v.x * 100) / 100, Math.round(v.y * 100) / 100, Math.round(v.z * 100) / 100];
+import { shove } from './fields.js';
+import { FEATS } from '../forge/feat-words.js';
 const nid = (w, p) => p.id + '.' + (w.eid++);
 const groundAt = (w, x, y, z, len = 14) => { const h = w.ray({ x, y, z }, { x: 0, y: -1, z: 0 }, len, G.qStatic); return h ? y - h.d : null; };
 
@@ -44,12 +46,14 @@ export function castStart(w, p, i, auto, at) {
 export function castEnd(w, p, i) { if (p.charging && p.charging.slot === i) { const c = clamp(p.charging.t / 1.2, 0.08, 1); w.emit({ t: 'chg', p: p.id, s: -1 }); p.charging = null; if (!p.rag && p.hp > 0) go(w, p, i, c); } }
 function stopInstance(w, p, q) { p.inst = p.inst.filter((x) => x !== q); for (const e of q.fx || []) w.emit({ t: 'end', id: e }); }
 function go(w, p, i, c, at) {
-  const s = p.specs[i], steady = !s.every && (s.trigger === 'passive' || s.trigger === 'toggle'); p.cd[i] = steady ? 0.6 : s.cd;
+  const s = p.specs[i], steady = !s.every && (s.trigger === 'passive' || s.trigger === 'toggle'), kept = s.every && s.moves.some(lasting); p.cd[i] = steady ? 0.6 : s.cd;
   const q = { slot: i, s, c, k: 0, steady, fx: [], at };
   w.fx.cast(p, s, c); if (p.onCast) p.onCast(i);
   if (steady) p.inst.push(q);
-  acts(w, p, q, 'start'); if (s.moves.length) { startMove(w, p, q, 0); } acts(w, p, q, 'during'); if (!s.moves.length) { w.wait(0.32, () => p.hp > 0 && acts(w, p, q, 'end')); }
+  acts(w, p, q, 'start'); if (s.moves.length && !kept) { startMove(w, p, q, 0); } acts(w, p, q, 'during'); if (!s.moves.length || kept) { w.wait(0.32, () => p.hp > 0 && acts(w, p, q, 'end')); }
 }
+/** "Always fly and shoot fireballs": the shots repeat, the flying never stops. */
+export function keepMoves(w, p, i) { const s = p.specs[i], q = { slot: i, s: s.own ? { ...s, moves: s.own } : s, c: 0, k: 0, steady: true, fx: [], only: 1 }; p.inst.push(q); startMove(w, p, q, 0); }
 function acts(w, p, q, when) {
   q.s.acts.forEach((a, k) => {
     if (a.when !== when) return;
@@ -66,7 +70,7 @@ function one(w, p, q, k, when) {
     const a = q.s.acts[k], many = a.els ? a.els.length : 1;
     if (a.k === 'melee' && a.flurry) { for (let j = 0; j < a.flurry; j++) w.wait(j * FLURRY, () => { if (p.hp > 0 && !p.rag && !p.st.freeze && !p.st.stun) send(w, p, q, k, { n: 1, j }); }); return; }
     if (many > 1 && !['proj', 'spikes'].includes(a.k)) { const gap = { feat: 0.35, melee: 0.3, wave: 0.28, nova: 0.3, spray: 0.8, beam: 0, zone: 0, orbit: 0, aura: 0, trail: 0, strike: 0.2 }[a.k] ?? 0.32, n = a.k === 'strike' ? Math.ceil(a.n / many) : 1; for (let j = 0; j < many; j++) if (!gap) send(w, p, q, k, { n: a.n, j }); else w.wait(j * gap, () => { if (p.hp > 0 && !p.rag && !p.st.freeze) send(w, p, q, k, { n, j }); }); return; } // one after another, or together
-    if (a.k === 'feat' && a.n > 1 && a.form !== 'peel') { for (let j = 0; j < a.n; j++) w.wait(j * 0.38, () => { if (p.hp > 0 && !p.rag) send(w, p, q, k, { n: 1, j }); }); return; }
+    if (a.k === 'feat' && a.n > 1 && a.form !== 'peel' && !FEATS[a.form].spread) { for (let j = 0; j < a.n; j++) w.wait(j * 0.38, () => { if (p.hp > 0 && !p.rag) send(w, p, q, k, { n: 1, j }); }); return; }
     if (a.k === 'proj' && (a.pattern === 'burst' || a.pattern === 'gate') || when === 'during' && (['proj', 'strike', 'trap', 'nova'].includes(a.k) || a.form === 'peel')) {
       const n = a.k === 'strike' || a.k === 'proj' || a.k === 'trap' || a.k === 'feat' ? a.n : 3, mv = q.s.moves[0], D = when === 'during' && mv ? Math.max(0.35, mv.m === 'leap' ? (mv.hang ? 1.5 : 0.75) : (mv.m === 'trip' ? tripTime(mv) : mv.pid ? trackTime(mv.pid) : MOVE[mv.m][0] || 0.4) * 0.9) : a.pattern === 'gate' ? Math.min(1.7, 0.35 + n * 0.06) : Math.min(1.5, n * 0.075), t0 = when === 'during' ? 0.12 : 0;
       for (let j = 0; j < n; j++) w.wait(t0 + D * j / n, () => { if (p.hp > 0 && !p.st.freeze) send(w, p, q, k, { n: 1, j }); }); return;
@@ -77,7 +81,7 @@ function send(w, p, q, k, x) {
   const A = aimOf(w, p), a = q.s.acts[k], id = nid(w, p), B = q.at ? q.at.pos : q.pt; if (B) { A.m.copy(B); A.tg = q.at && !q.at.minion ? q.at : null; t1.copy(B).sub(p.pos).setY(0); if (t1.lengthSq() > 0.1) A.d.copy(t1.normalize()); x = { ...x, v: A.tg ? A.tg.id : -1 }; }
   if (a.k === 'feat') { const r = prepare(w, p, a, A); if (!r) { if (!q.at && q.s.acts.length === 1) { p.cd[q.slot] = 0.7; if (w.fx.note) w.fx.note(p, 'No enemy close enough to grab'); } return; } x = { ...x, ...r }; }
   if (!B && (a.k === 'proj' || a.k === 'melee' || a.k === 'beam' || a.k === 'feat')) p.yaw = dampA(p.yaw, p.aimYaw, 30, 0.05);
-  const attached = ['orbit', 'aura', 'trail', 'ride', 'power', 'giant', 'invis', 'shield', 'heal'].includes(a.k); if (attached) q.fx.push(id);
+  const attached = ['orbit', 'aura', 'trail', 'ride', 'power', 'giant', 'invis', 'shield', 'heal'].includes(a.k) || q.steady && a.k === 'feat' && FEATS[a.form].field; if (attached) q.fx.push(id);
   w.emit({ t: 'act', p: p.id, id, s: q.slot, a: k, o: arr(A.o), d: arr(A.d), m: arr(A.m), g: A.tg ? A.tg.id : -1, c: +q.c.toFixed(2), sd: (w.rand() * 1e9) | 0, l: q.steady ? 1 : 0, ...x });
 }
 /** A safe spot at the nearest rival's back, turning the caster to face them. */
@@ -89,9 +93,8 @@ function behind(w, p) {
 function startMove(w, p, q, k) {
   const m = q.s.moves[k]; if (!m) return; q.k = k; const [dur, sp] = MOVE[m.m], ch = 1 + (q.c || 0) * 0.45, pow = m.pow * ch, steady = q.steady;
   const d = fwd(p.aimYaw, p.ground ? Math.max(0, p.aimPitch * 0.7) : p.aimPitch); const il = Math.hypot(p.in.x, p.in.z); if (il > 0.3 && !['melee', 'ranged'].includes(q.s.style)) d.set(p.in.x / il, p.aimPitch > 0.5 ? 0.4 : 0, p.in.z / il); d.multiplyScalar(m.dir);
-  if (steady && m.m === 'trip') return steadyTrip(p, m);
-  if (steady) { // always-on motion becomes a lasting boost instead of an endless dash
-    if (m.m === 'leap' || m.m === 'slam') p.superJump = 1.3; w.emit({ t: 'st', p: p.id, s: m.m === 'fly' || m.m === 'blink' ? 'float' : 'speed', d: 9999 }); return; }
+  if (steady) { // an always-on movement is something you have, not something that keeps going off
+    q.s.moves.forEach((x, j) => steadyMove(w, p, x, q, () => startMove(w, p, { ...q, k: 0, c: 0, steady: false, fx: [], keep: null, s: { ...q.s, moves: [x], acts: [] } }, 0))); return; }
   if (m.m === 'speed') { w.emit({ t: 'st', p: p.id, s: 'speed', d: 3 + 1.5 * pow }); w.emit({ t: 'mv', p: p.id, m: 'speed', d: 0.4 }); return moveEnd(w, p, q); }
   if (m.m === 'blink') {
     const o = p.pos.clone(), L = sp * pow; let to = m.behind ? behind(w, p) : null;
@@ -251,7 +254,7 @@ const makers = {
     const c = x.m.clone(), g = groundAt(w, c.x, c.y + 1.2, c.z, 14); if (g !== null) c.y = g + 0.04; if (a.when !== 'end' || x.at) p.play('cast', 0.45, { face: 1, el: a.el }); else c.copy(p.pos); const R = 3.5 * (0.6 + 0.4 * a.s) * (x.big || 1); let tk = 0.3;
     base(w, p, a, x, 'zone', Math.min(x.dur, 9), { c, R, update(dt) {
       if (a.pull) for (const d of w.debris) { if (d.home0) continue; const t = d.bd.translation(), dx = c.x - t.x, dz = c.z - t.z, dy = c.y + 1.4 - t.y, L = Math.hypot(dx, dy, dz); if (L < R * 2 && L > 0.5) { const l = d.bd.linvel(), k = 34 * dt / L; d.bd.setLinvel({ x: l.x + dx * k - dz * k * 0.6, y: l.y + dy * k + 16 * dt, z: l.z + dz * k + dx * k * 0.6 }, true); } }
-      if (a.pull) { const q = w.players.find((z) => z.me || z.controlled && z.bot); for (const m of w.players) if (m.controlled && w.foe(p, m) && !m.rag && !(m.safe > 0)) { t1.copy(c).sub(m.pos); const L = t1.length(); if (L < R * 1.7 && L > 0.4) { m.vel.addScaledVector(t1.setY(0).normalize(), 38 * dt * (1 - L / (R * 1.9))); m.kbT = 0.05; } } }
+      if (a.pull) { for (const m of w.players) if (m.controlled && w.foe(p, m) && !m.rag && !(m.safe > 0)) { t1.copy(c).sub(m.pos); const L = t1.length(); if (L < R * 1.7 && L > 0.4) { t1.setY(0).normalize(); const k = 52 * dt * (1 - L / (R * 1.9)); shove(m, t1.x * k, 0, t1.z * k, 1); } } }
       if (!this.own || (tk -= dt) > 0) return; tk = 0.45; for (const q of w.bodies(p, t3.copy(c).setY(c.y + 0.6), R - 0.3)) { t1.copy(q.pos).sub(c).setY(0).normalize(); strikeAt(w, p, q, a, 0, t1.clone(), 0.45 * x.mul, { kb: 0.4, up: 0, st: a.st === 'knock' || a.st === 'launch' || a.st === 'pull' ? null : a.st }); }
     } });
   },

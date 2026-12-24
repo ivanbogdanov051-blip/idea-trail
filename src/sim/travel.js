@@ -2,6 +2,7 @@
 // Everything other players must see goes out as an effect (gear, gate, line, lift ...), built in travelMakers below.
 import { V, clamp, damp, dampA, fwd } from './util.js';
 import { G } from './groups.js';
+import { FLY, flightSpeed } from './flight.js';
 
 const ID = { x: 0, y: 0, z: 0, w: 1 }, DOWN = { x: 0, y: -1, z: 0 }, UPV = { x: 0, y: 1, z: 0 }, t1 = V(), t2 = V();
 const arr = (v) => [Math.round(v.x * 100) / 100, Math.round(v.y * 100) / 100, Math.round(v.z * 100) / 100];
@@ -79,7 +80,12 @@ export const TRIPS = {
   wallrun: { quick: 1, perk: 9, cost: 2, noun: 'Wall Run', say: 'lets you run along walls and kick off them', start(p, m) { p.vel.x = m.f.x * 13; p.vel.z = m.f.z * 13; hop(p, 7 * m.h); } },
 };
 /** What an always-on version turns into: nobody wants an endless cannon. */
-const STEADY = { jetpack: 'glide', glide: 'glide', balloon: 'glide', cyclone: 'glide', board: 'momentum', rail: 'momentum', surf: 'momentum', lane: 'momentum', ball: 'momentum', momentum: 'momentum', moon: 'moon', climb: 'climb', wallrun: 'wallrun', swing: 'wallrun', phase: 'wallrun' };
+const STEADY = { jetpack: 'jetpack', glide: 'glide', balloon: 'balloon', cyclone: 'cyclone', board: 'board', rail: 'board', surf: 'board', lane: 'momentum', ball: 'momentum', momentum: 'momentum', moon: 'moon', climb: 'climb', wallrun: 'wallrun', pogo: 'pogo', airjump: 'airjump' };
+/** What an always-on movement does, in words. Anything that is not a lasting way to move goes off when you tap jump in the air. */
+const STEADY_SAY = { momentum: 'you go faster the longer you hold your line', moon: 'you jump long and high, as if on the moon', climb: 'you can walk straight up walls', wallrun: 'you can run along walls and kick off them', pogo: 'you bounce off every landing, higher when you hold jump', airjump: 'you can jump three more times in mid-air', spring: 'you jump much higher', quick: 'you run much faster' };
+export function steadyKind(m) { return m.m === 'fly' ? 'fly' : m.m === 'speed' || m.m === 'dance' ? 'quick' : m.m === 'leap' ? 'spring' : m.m === 'trip' ? STEADY[m.tid] || 'tap' : 'tap'; }
+export const lasting = (m) => ['fly', 'speed', 'leap'].includes(m.m) || m.m === 'trip' && !!STEADY[m.tid];
+export const steadySay = (m, own) => { const k = steadyKind(m); return FLY[k] ? FLY[k].say : STEADY_SAY[k] || `tap jump in the air and it ${own}`; };
 export const tripTime = (m) => { const T = TRIPS[m.tid]; return !T || T.quick ? 1.2 : Math.min(3.2, T.dur); };
 const TUNE = { fast: { sp: 1.22, dur: 0.85, h: 1, far: 1.2 }, long: { sp: 0.95, dur: 1.4, h: 1, far: 1 }, high: { sp: 1, dur: 1, h: 1.28, far: 1 }, strong: { sp: 1.12, dur: 1.1, h: 1.12, far: 1.1 } }, PLAIN = { sp: 1, dur: 1, h: 1, far: 1 };
 
@@ -89,7 +95,14 @@ function make(w, p, mk) { w.emit({ t: 'act', mk, p: p.id, id: p.id + '.' + (w.ei
 export function warp(p, to, el = 'arcane') { const w = p.w, a = arr(p.pos); if (!Number.isFinite(to.x + to.y + to.z)) return; put(p, to); p.vel.multiplyScalar(0.3); p.climb = null; p.lad = null; w.emit({ t: 'mv', p: p.id, m: 'blink', d: 0.3, s: [a, arr(to), el] }); }
 
 export function givePerk(p, id, until) { p.perk = p.perk || {}; p.perk[id] = Math.max(p.perk[id] || 0, until); }
-export function steadyTrip(p, m) { const id = STEADY[m.tid] || 'airjump'; if (id === 'airjump') p.airN = 3; givePerk(p, id, 1e9); }
+/** An always-on movement: kept alive for as long as the ability runs, and seen by everyone as something you wear. */
+export function steadyMove(w, p, m, q, go) {
+  const id = steadyKind(m), a = (q.s && q.s.acts[0]) || {}; if (id === 'airjump') p.airN = 3; (q.keep = q.keep || []).push(id === 'tap' ? { go, cd: clamp(m.tid ? TRIPS[m.tid].cost : 1.4, 1.1, 3.4) } : { id, quick: ['dash', 'speed', 'slide', 'roll'].includes(m.m) });
+  if (id === 'tap' && ['dash', 'slide', 'roll', 'spin'].includes(m.m)) q.keep.push({ id: 'quick' }); const tid = FLY[id] ? id : TRIPS[m.tid] && id !== 'tap' ? m.tid : null; if (!tid) return; const eid = p.id + '.' + (w.eid++); q.fx.push(eid);
+  w.emit({ t: 'act', mk: { k: 'gear', tid, el: q.s.el, dur: 1e9, perk: 1, on: 1, arch: m.look, pc: m.pc ?? a.pc ?? (q.s.col ?? undefined), pc2: m.pc2 ?? a.pc2, ...(id === 'cyclone' ? { dmg: 6, kb: 9 } : {}) }, p: p.id, id: eid, m: arr(p.pos), d: arr(fwd(p.yaw)), v: -1, sd: 1 });
+}
+/** Every tick: what the running always-on abilities grant right now. */
+export function keepPerks(p) { p.tapGo = null; for (const q of p.inst) if (q.keep) for (const k of q.keep) { if (k.go) { p.tapGo = k; continue; } givePerk(p, k.id, p.w.time + 0.12); if (k.id === 'quick') p.st.speed = Math.max(p.st.speed || 0, 0.12); } }
 /** Begin a trip. Returns the running move, or null when it was over at once. */
 export function startTrip(w, p, m, q, d, pow, el) {
   const T = TRIPS[m.tid]; if (!T) return null; const f = V(d.x, 0, d.z); if (f.lengthSq() < 0.01) f.copy(fwd(p.aimYaw)); f.normalize(); const u = TUNE[m.tune] || PLAIN, k = clamp(pow, 0.7, 1.6) ** 0.5, a = (q && q.s && q.s.acts[0]) || {};
@@ -105,16 +118,17 @@ export function endTrip(p, m) { if (m.T.end && p.hp > 0 && !p.rag) m.T.end(p, m)
 const has = (p, id) => p.perk && p.perk[id] > p.w.time;
 /** How perks change running speed. */
 export function perkSpeed(p, ix, iz, il, dt) {
-  let k = 1; if (has(p, 'momentum')) { const v = Math.hypot(p.vel.x, p.vel.z), al = il > 0.3 && v > 1 ? (ix * p.vel.x + iz * p.vel.z) / (v * Math.hypot(ix, iz)) : -1; p.run = clamp((p.run || 0) + (al > 0.8 ? dt * 0.42 : al > 0.3 ? -dt * 0.8 : -dt * 3), 0, 1.15); k *= 1 + p.run; }
-  if (has(p, 'glide') && !p.ground && p.in.jump && p.vel.y < 0) k *= 1.3; return k;
+  let k = flightSpeed(p); if (has(p, 'momentum')) { const v = Math.hypot(p.vel.x, p.vel.z), al = il > 0.3 && v > 1 ? (ix * p.vel.x + iz * p.vel.z) / (v * Math.hypot(ix, iz)) : -1; p.run = clamp((p.run || 0) + (al > 0.8 ? dt * 0.42 : al > 0.3 ? -dt * 0.8 : -dt * 3), 0, 1.15); k *= 1 + p.run; }
+  return k;
 }
-export const perkJump = (p) => (has(p, 'moon') ? 1.12 : 1);
+export const perkJump = (p) => (has(p, 'moon') ? 1.12 : 1) * (has(p, 'spring') ? 1.42 : 1);
 /** Everything else perks do, after the normal running and jumping. */
 export function perkStep(p, ix, iz, il, dt, grav) {
   const w = p.w; if (p.mv || p.lad || p.climb) return grav; if (p.ground) p.airU = 0;
   if (has(p, 'airjump') && !p.ground && p.coy <= 0 && p.jb > 0 && (p.airU || 0) < (p.airN || 3)) { p.airU = (p.airU || 0) + 1; p.jb = 0; p.vel.y = 10.6; if (il > 0.3) { const v = Math.max(8, Math.hypot(p.vel.x, p.vel.z)); p.vel.x = ix * v; p.vel.z = iz * v; } p.started = false; p.play('leap', 0.5); make(w, p, { k: 'boing', el: 'wind', o: arr(p.pos), dur: 0.35 }); }
   if (has(p, 'moon') && !p.ground) grav *= p.vel.y < 0 ? 0.32 : 0.55;
-  if (has(p, 'glide') && !p.ground && p.in.jump && p.vel.y < -1.8) { p.vel.y = damp(p.vel.y, -1.8, 10, dt); grav = 0; }
+  if (p.tapGo && !p.ground && p.coy <= 0 && p.jb > 0 && !(p.airU < p.airN && has(p, 'airjump')) && !(p.tapGo.t > w.time)) { p.jb = 0; p.tapGo.t = w.time + p.tapGo.cd; p.tapGo.go(); return grav; }
+  if (has(p, 'pogo') && p.ground && (w.live || w.sandbox)) { p.vel.y = p.in.jump ? 15 : 8.6; p.ground = false; p.jg = 0.16; p.started = false; w.fx.jump(p); return grav; }
   if (p.wallT > 0) p.wallT -= dt; else if (has(p, 'climb') && il > 0.3) {
     const L = Math.hypot(ix, iz), d = { x: ix / L, y: 0, z: iz / L }, h = w.ray({ x: p.pos.x, y: p.pos.y + 0.9, z: p.pos.z }, d, 0.75, G.qStatic) || w.ray({ x: p.pos.x, y: p.pos.y + 0.2, z: p.pos.z }, d, 0.75, G.qStatic);
     if (h && Math.abs(h.n.y) < 0.4) { if (p.jb > 0 && !p.ground) { p.jb = 0; p.vel.set(h.n.x * 7, 9.5, h.n.z * 7); p.wallT = 0.35; p.started = false; return grav; } const roof = w.ray({ x: p.pos.x, y: p.pos.y + 1.2, z: p.pos.z }, UPV, 1, G.qStatic); p.ground = false; p.jg = 0.08; p.vel.set(d.x * 1.5, roof ? 0 : 7, d.z * 1.5); p.started = false; p.wallOn = w.time; return 0; } else if (p.wallOn && w.time - p.wallOn < 0.12) { p.vel.set(d.x * 5, 4, d.z * 5); p.started = false; }
@@ -136,13 +150,13 @@ export function travelMakers(H) {
   const { base, strikeAt } = H, off = (w, p, kind) => { for (const e of w.effects) if (e.kind === kind && e.p === p && !e.dead) e.t = Math.max(e.t, e.life - 0.25); };
   return {
     gear(w, p, a, x) {
-      const T = TRIPS[a.tid]; if (!T) return; const hit = new Map(), M = a.perk ? null : { pose: T.pose, hide: a.hide, tid: a.tid, arch: a.arch }; if (M) p.gearM = M;
+      const T = TRIPS[a.tid] || FLY[a.tid]; if (!T) return; const hit = new Map(), M = a.perk ? null : { pose: T.pose, hide: a.hide, tid: a.tid, arch: a.arch }; if (M) p.gearM = M; if (FLY[a.tid] && a.perk) p.wear = a.tid;
       for (const e of w.effects) if (e.kind === 'gear' && e.p === p && !!e.a.perk === !!a.perk && (!a.perk || e.a.tid === a.tid)) e.dead = true;
       base(w, p, a, x, 'gear', a.dur, { M, tied: !a.perk, update() {
         if (p.hp <= 0 || !a.perk && (this.closing || p.rag || p.controlled && this.t > 0.1 && !(p.mv && p.mv.tid === a.tid))) { this.dead = true; return; }
         if (a.tid === 'burrow' && this.t > 0.1) { p.safe = Math.max(p.safe, 0.12); p.st.invis = 0.12; }
         if (!this.own || !a.dmg) return; const v = Math.hypot(p.vel.x, p.vel.z); if (v < 6) return; for (const q of w.bodies(p, t1.copy(p.pos).setY(p.pos.y + (a.tid === 'cyclone' ? -1.2 : 0.7)), a.tid === 'cyclone' ? 2 : 1.35)) { if (w.time < (hit.get(q) || 0)) continue; hit.set(q, w.time + 0.9); const d = q.pos.clone().sub(p.pos).setY(0).normalize(); if (d.lengthSq() < 0.1) d.copy(fwd(p.yaw)); strikeAt(w, p, q, { ...a, k: 'melee', s: 1, st: null }, 0, d, 1, { kb: a.kb, up: 5 }); }
-      }, finish() { if (M && p.gearM === M) p.gearM = null; } });
+      }, finish() { if (M && p.gearM === M) p.gearM = null; if (a.perk && p.wear === a.tid) p.wear = null; } });
     },
     gate(w, p, a, x) { const A = V(...a.a), B = V(...a.b); base(w, p, a, x, 'gate', a.dur, { A, B, update() { if (this.t < 0.35) return; for (const q of here(w)) { if (w.time < (q.gateT || 0)) continue; for (const [f, t] of [[A, B], [B, A]]) if (Math.hypot(q.pos.x - f.x, q.pos.z - f.z) < 0.95 && Math.abs(q.pos.y - f.y) < 1.6) { q.gateT = w.time + 1.3; const v = q.vel.clone(); warp(q, t.clone(), a.el === 'phys' ? 'arcane' : a.el); q.vel.copy(v); break; } } } }); },
     pearl(w, p, a, x) { const P = V(...a.o), vel = V(...a.d); base(w, p, a, x, 'pearl', a.dur, { P, vel, update(dt) { vel.y -= 20 * dt; const s = vel.length() * dt, d = t1.copy(vel).normalize(), h = w.ray(P, d, s + 0.12, G.qStatic); if (h) { P.addScaledVector(d, Math.max(0, h.d - 0.1)); this.dead = true; if (this.own && p.hp > 0 && !p.rag) { const at = P.clone(); if (h.n.y < 0.6) at.x += h.n.x * 0.5, at.z += h.n.z * 0.5; const g = floor(w, at.x, at.y + 0.5, at.z, 3); if (g !== null) at.y = g + 0.05; for (let i = 0; i < 6 && !roomy(p, at); i++) at.y += 0.35; if (roomy(p, at)) { p.stopMove(); warp(p, at, a.el === 'phys' ? 'arcane' : a.el); } } return; } P.addScaledVector(vel, dt); if (P.y < w.map.killY) this.dead = true; } }); },
