@@ -1,6 +1,7 @@
 // One match: physics, breakable blocks, moving parts, players, ability effects and game rules.
 // Runs identically with or without graphics; `fx` is the only link to rendering and sound.
-import { V, Q, clamp, rng } from './util.js';
+import { V, Q, clamp, rng, along } from './util.js';
+import { stepZones, mapRopes } from './fields.js';
 import { G } from './groups.js';
 import { Player } from './player.js';
 import { fireBuiltin, runAct, endEffect } from './abilities.js';
@@ -8,6 +9,7 @@ import { Bot } from './bots.js';
 import { Nav } from './nav.js';
 import { gapTo } from './builds.js';
 import { warp, stepLifts } from './travel.js';
+import { stepPowers, gotPower } from './powers.js';
 
 export const MATS = { snow: { hp: 26, d: 0.5 }, ice: { hp: 40, d: 0.9 }, wood: { hp: 42, d: 0.6 }, plank: { hp: 38, d: 0.6 }, brick: { hp: 70, d: 1.6 }, stone: { hp: 85, d: 2 }, metal: { hp: 130, d: 2.4 }, roof: { hp: 48, d: 0.8 }, plaster: { hp: 55, d: 1.1 }, candy: { hp: 45, d: 0.8 }, gold: { hp: 90, d: 3 }, glass: { hp: 14, d: 1 }, cloth: { hp: 20, d: 0.3 }, green: { hp: 30, d: 0.4 }, rock: { hp: 1e9, d: 3 } };
 // Hitting someone who already carries one element with another sets off a reaction.
@@ -38,9 +40,9 @@ export class World {
     this.rand = rng(seed ^ 0x5f3759df); this.t = 0; this.time = 0; this.live = false; this.eid = 0;
     this.phys = new R.World({ x: 0, y: -24, z: 0 }); this.phys.timestep = 1 / 60;
     this.owner = new Map(); this.blocks = []; this.movers = []; this.debris = []; this.effects = []; this.walls = []; this.grid = new Map(); this.dead = new Set(); this.later = [];
-    this.players = []; this.minions = []; this.sig = [];
+    this.players = []; this.minions = []; this.sig = []; this.pups = [];
     for (const d of map.blocks) this.addBlock(d);
-    this.linkBlocks();
+    this.linkBlocks(); if (map.ropes) this.ropes = mapRopes(map);
     for (const m of map.movers) this.addMover(m);
     this.phys.step();
     if (nav) this.nav = new Nav(this, map.bounds);
@@ -145,6 +147,7 @@ export class World {
   poseMover(o, t) {
     const a = (t * (o.rate || 1) + (o.phase || 0)) * Math.PI * 2; o.rot.identity(); o.pos.set(...o.p);
     if (o.kind === 'slide') { const k = Math.sin(a); o.pos.x += o.d[0] * k; o.pos.y += o.d[1] * k; o.pos.z += o.d[2] * k; } else if (o.kind === 'spin') o.rot.setFromAxisAngle(v2.set(0, 1, 0), a); else if (o.kind === 'swing') o.rot.setFromAxisAngle(v2.set(...(o.axis || [0, 0, 1])), Math.sin(a) * (o.arc || 1));
+    if (o.kind === 'roll') { const P = this.map.path, L = P[P.length - 1][3], f = (((t * o.rate + o.phase) % 1) + 1) % 1, d = L + 4 - f * (L + 8), q = along(P, clamp(d, 0, L)), h = Math.sin(d * 0.9 + o.phase * 40) ** 2 * 0.35; o.pos.set(q.x + Math.cos(q.yaw) * o.off, q.y + o.rad + h, q.z - Math.sin(q.yaw) * o.off); o.rot.setFromAxisAngle(v2.set(Math.cos(q.yaw), 0, -Math.sin(q.yaw)), d / o.rad); }
     if (o.yaw) o.rot.premultiply(q1.setFromAxisAngle(v2.set(0, 1, 0), o.yaw));
   }
   stepMovers(dt) { for (const o of this.movers) { o.pp.copy(o.pos); o.pr.copy(o.rot); this.poseMover(o, this.time); o.bd.setNextKinematicTranslation(o.pos); o.bd.setNextKinematicRotation(o.rot); } }
@@ -231,6 +234,9 @@ export class World {
       case 'mh': { const e = this.effects.find((x) => x.id === ev.e); if (e && e.units && e.units[ev.i]) { const u = e.units[ev.i]; u.hp -= ev.d; this.fx.hitSpark(u.pos, 'phys'); } break; }
       case 'st': if (p) p.addStatus(ev.s, ev.d); break;
       case 'ctl': { const q = this.players[ev.q]; if (p && q && q.drv && q.drv.p === p) q.ctl = { x: clamp(+ev.x || 0, -1, 1), z: clamp(+ev.z || 0, -1, 1), j: ev.j ? 1 : 0 }; break; }
+      case 'pu': { const u = { id: ev.id, k: ev.k, x: ev.o[0], y: ev.o[1], z: ev.o[2], t: 0 }; if (!this.pups.some((q) => q.id === u.id)) { this.pups.push(u); this.fx.pup(u); } break; }
+      case 'pg': { const u = this.pups.find((q) => q.id === ev.id); if (u) this.fx.pupGone(u); gotPower(this, ev); break; }
+      case 'px': { const i = this.pups.findIndex((q) => q.id === ev.id); if (i >= 0) this.fx.pupGone(this.pups.splice(i, 1)[0]); break; }
       case 'jp': if (p && !p.controlled) this.fx.jump(p); break;
       case 'md': if (this.mode && !this.host) this.mode.apply(ev.d); break;
       case 'ev': if (this.mode && this.mode.event) this.mode.event(ev); break;
@@ -244,13 +250,13 @@ export class World {
   step(dt = 1 / 60) {
     this.time += dt; if (this.live) this.t += dt;
     for (let i = this.later.length - 1; i >= 0; i--) if (this.later[i][0] <= this.time) this.later.splice(i, 1)[0][1]();
-    this.stepMovers(dt); if (this.map.lifts) stepLifts(this, dt);
+    this.stepMovers(dt); if (this.map.lifts) stepLifts(this, dt); if (this.map.zones) stepZones(this, dt);
     for (const p of this.players) { if (p.brain && (this.live || this.sandbox)) p.brain.update(dt); this.cur = p; p.step(dt); }
     this.minions.length = 0; for (const e of this.effects) if (e.units) for (const u of e.units) if (u.hp > 0) this.minions.push(u);
     for (let i = this.effects.length - 1; i >= 0; i--) { const e = this.effects[i]; e.t += dt; this.cur = e.p; if (!e.dead) e.update(dt); if (e.dead || e.t > e.life) { e.dead = true; if (e.finish) e.finish(); this.fx.detach(e); this.effects.splice(i, 1); } }
     this.cur = null; this.stepBlocks(dt);
     if (this.host) this.hostStep(dt);
-    if (this.mode) this.mode.tick(dt);
+    if (this.mode) this.mode.tick(dt); stepPowers(this, dt);
     this.phys.step();
     for (const p of this.players) p.post(dt);
   }

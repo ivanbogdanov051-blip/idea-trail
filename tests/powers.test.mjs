@@ -1,0 +1,13 @@
+// Power-ups: they appear on solid floor, can be found, do what they say, and go away again.
+import RAPIER from '@dimforge/rapier3d-compat'; import { World } from '../src/sim/world.js'; import { makeMode, buildMap, MODES } from '../src/sim/modes.js'; import { POWERS, POWER_IDS } from '../src/sim/powers.js'; import { forge } from '../src/forge/forge.js'; import { V } from '../src/sim/util.js';
+await RAPIER.init(); let bad = 0; const ok = (c, n) => { if (!c) bad++; console.log((c ? 'ok   ' : 'FAIL ') + n); };
+const mk = (id = 'fight', n = 2, x = {}) => { const w = new World(RAPIER, { map: buildMap(id, 5), mode: makeMode(id), players: Array.from({ length: n }, (_, i) => ({ name: 'P' + i, controlled: 1, specs: [forge('dash'), forge('fire ball')], ...x })), seed: 5 }); w.live = true; return w; };
+for (const id of POWER_IDS) {
+  const w = mk(), [p, q] = w.players; p.spawnAt(V(9, 0.05, 9), 0); q.spawnAt(V(11, 0.05, 9), 0); q.safe = p.safe = 0; p.hp = 40; p.cd = [5, 5]; w.pupT = 1e9; for (let i = 0; i < 40; i++) w.step(); const cd0 = p.cd[0]; q.safe = 0;
+  w.emit({ t: 'pu', id: 1, k: id, o: [9, 0, 9] }); for (let i = 0; i < 33; i++) w.step(); const took = !w.pups.length; for (let i = 0; i < 20; i++) w.step(); const P = POWERS[id]; let good = took;
+  if (id === 'heart') good &&= p.hp === 90; if (P.st) for (const s in P.st) good &&= p.st[s] > P.st[s] - 1.5; if (id === 'refill') good &&= p.cd[0] <= 0; if (id === 'rush') good &&= p.cd[0] < cd0 - 1.4; if (P.fly) { p.in.jump = true; for (let i = 0; i < 4; i++) w.step(); p.in.jump = false; for (let i = 0; i < 12; i++) w.step(); for (let i = 0; i < 70; i++) { p.in.jump = P.fly !== 'glide' || i % 18 < 5; w.step(); } good &&= p.pos.y > 3; }
+  let hp = q.hp; if (P.mk) { for (let i = 0; i < 200; i++) w.step(); good &&= q.hp < 100; hp = q.hp; } if (id === 'box') { good &&= p.specs.length === 3 && !!p.loan; for (let i = 0; i < 60 * 26; i++) w.step(); good &&= p.specs.length === 2 && !p.loan && p.cd.length === 2; }
+  ok(good, `${P.name} (${P.say || 'an extra ability'})${P.mk ? `, foe at ${Math.round(hp)}` : ''}${P.fly ? `, ${p.pos.y.toFixed(1)} m up` : ''}`); w.free();
+}
+for (const id of Object.keys(MODES)) { const w = mk(id, 4); let n = 0, low = 0; w.recv = ((f) => (e) => { if (e.t === 'pu') { n++; const u = { x: e.o[0], y: e.o[1] - 0.2, z: e.o[2] }; if (!w.near(u, 0.2).size) low++; } return f(e); })(w.recv.bind(w)); for (const p of w.players) { p.max = p.hp = 1e6; } for (let i = 0; i < 60 * 24 && !w.mode.over; i++) w.step(); ok((n >= (['avalanche', 'melt'].includes(id) ? 1 : 2) || w.mode.noAbilities || w.mode.powers === false) && !low, `${id}: ${n} appeared, ${low} off the floor`); w.free(); }
+process.exit(bad ? 1 : 0);

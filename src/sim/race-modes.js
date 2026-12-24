@@ -1,5 +1,5 @@
 // Eleven more races. Same shape as the rules in modes.js; tracks are in race-maps.js.
-import { V, clamp } from './util.js';
+import { V, clamp, along } from './util.js';
 import { forge } from '../forge/forge.js';
 import { TRAVELS } from '../forge/pack/index.js';
 
@@ -19,7 +19,7 @@ export const RACES = {
 const TRIPLIST = [...TRAVELS].filter(([, t]) => !['rewind', 'mark', 'swap'].includes(t.tid)).map(([id]) => id.replace(/_/g, ' '));
 const near = (path, p) => { let b = 0, bd = 1e9; for (let i = 1; i < path.length; i++) { const a = path[i - 1], c = path[i], dx = c[0] - a[0], dz = c[2] - a[2], L = dx * dx + dz * dz || 1, t = clamp(((p.x - a[0]) * dx + (p.z - a[2]) * dz) / L, 0, 1), d = Math.hypot(a[0] + dx * t - p.x, a[2] + dz * t - p.z) + Math.abs(a[1] + (c[1] - a[1]) * t - p.y) * 0.3; if (d < bd) { bd = d; b = a[3] + (c[3] - a[3]) * t; } } return b; };
 /** The point and heading some metres down a track. */
-export function along(path, d) { let i = 1; while (i < path.length - 1 && path[i][3] < d) i++; const a = path[i - 1], c = path[i], t = (d - a[3]) / ((c[3] - a[3]) || 1); return { x: a[0] + (c[0] - a[0]) * t, y: a[1] + (c[1] - a[1]) * t, z: a[2] + (c[2] - a[2]) * t, yaw: Math.atan2(c[0] - a[0], c[2] - a[2]) }; }
+export { along };
 
 export function raceRules(Mode, elim, base) {
   const ev0 = Mode.prototype.event, line = (why) => function () { for (const p of this.w.players) if (p.cp >= this.w.map.checks.length) return this.win([p.id], why); };

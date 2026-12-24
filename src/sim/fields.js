@@ -21,6 +21,12 @@ export function bend(p, o) { const f = p.fld || (p.fld = { sp: 1, j: 1, g: null,
 /** A push that lasts one tick. It is added after the body's own speed was read back, so walls still stop it. */
 export function shove(p, x, y, z, loose) { const f = p.push || (p.push = V()); f.x += x; f.y += y; f.z += z; if (loose) p.kbT = Math.max(p.kbT || 0, 0.05); }
 
+/** Ropes and fields that belong to a map. */
+export function mapRopes(m) { return m.ropes.map((r) => ({ kind: 'rope', map: 1, a: { k: 'feat', form: 'rope', el: 'phys', s: 1 }, p: null, top: V(r.x, r.y, r.z), from: V(r.x, r.y, r.z), n: V(r.nx, 0, r.nz), len: r.len, lip: r.lip, t: 1, life: 1e9, dead: false })); }
+export function stepZones(w, dt) {
+  for (const z of w.map.zones) { const D = FIELDS[z.form], pull = z.form === 'vortex' ? 1 : z.form === 'repulse' ? -1 : 0, H = D.g !== undefined && z.form !== 'heavy' ? z.r * 1.5 : 4;
+    for (const m of w.players) { if (!m.controlled || m.hp <= 0 || m.out || m.rag) continue; const dx = z.x - m.pos.x, dz = z.z - m.pos.z, L = Math.hypot(dx, dz), up = m.pos.y - z.y; if (L > z.r * (pull ? 1.2 : 1) || up < -1.6 || up > H) continue; if (D.sp || D.j || D.g !== undefined) bend(m, z.form === 'heavy' ? { ...D, sp: 0.6, j: 0.6 } : D); const k = (pull > 0 ? 24 : 58) * dt / (L || 1); if (pull) shove(m, dx * k * pull, pull < 0 && m.ground && L < z.r * 0.6 ? 3 : 0, dz * k * pull, pull < 0); else if (z.form === 'flipgrav' && m.ground) shove(m, 0, 5, 0, 1); } }
+}
 export function fieldForms({ base, area, strikeAt, gust, make }) {
   const F = {};
   for (const id of Object.keys(FIELDS)) F[id] = (w, p, a, x) => {

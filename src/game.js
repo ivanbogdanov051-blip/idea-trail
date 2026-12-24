@@ -7,18 +7,19 @@ import { forge, randomPrompt } from './forge/forge.js';
 import { isStarter, starter } from './forge/starters.js';
 import { V, rng, clamp } from './sim/util.js';
 import { clash, fresh } from './colors.js';
+import { randomStyle } from './style.js';
 const BOTS = ['Kesha', 'Lumi', 'Otso', 'Pavo', 'Sanna', 'Tuuli', 'Rauno', 'Vieno'], NEED = 3, SLOTS = 6; export const FORGE_T = 120;
 const clean = (s) => String(s || '').replace(/[\u0000-\u001f<>]/g, ' ').slice(0, 160);
 export class Game {
   /** ui: roster, forge, ready, load, count, live, result, final, left, say */
   constructor(R, stage, ui, { me, net = null, skill = 0.6, quick = 1 }) { Object.assign(this, { R, stage, ui, me, net, skill, quick }); this.host = !net || net.role === 'host'; this.seats = []; this.my = 0; this.prev = []; this.round = 0; this.phase = 'lobby'; this.w = null; this.acc = 0; this.tk = 0; this.input = { x: 0, z: 0, jump: false, punch: false, block: false, ab: [] }; }
-  seat(name, look, x = {}) { return { name, look, bot: 0, wins: 0, specs: [], starter: this.me.starter && !x.conn && !x.bot ? this.me.starter : 'dash', ready: false, conn: null, ...x }; }
+  seat(name, look, x = {}) { return { name, look, sty: x.conn ? x.conn.meta.sty : x.bot ? randomStyle() : this.me.sty || '', bot: 0, wins: 0, specs: [], starter: this.me.starter && !x.conn && !x.bot ? this.me.starter : 'dash', ready: false, conn: null, ...x }; }
   // ───── lobby ─────
   open(cap) { this.cap = cap; this.seats = [this.seat(this.me.name, this.me.look)]; this.roster(); }
   join(c) { let i = this.seats.findIndex((s) => s.empty); const s = this.seat(this.unique(c.meta.name), c.meta.look, { conn: c }); const used = this.seats.map((q) => q.look); if (clash(s.look, used)) s.look = fresh(used); this.seats.push(s); this.roster(); if (this.seats.length >= this.cap) this.fullT = setTimeout(() => this.phase === 'lobby' && this.seats.length >= this.cap && this.begin(), 1800); }
   unique(n) { let k = clean(n).trim() || 'Player', i = 2; const b = k; while (this.seats.some((s) => s.name === k)) k = b.slice(0, 11) + ' ' + i++; return k; }
   fill() { const used = new Set(this.seats.map((s) => s.name)); while (this.seats.length < this.cap) { const n = BOTS.filter((b) => !used.has(b))[Math.floor(Math.random() * (BOTS.length - used.size))] || 'Bot ' + this.seats.length; used.add(n); this.seats.push(this.seat(n, fresh(this.seats.map((q) => q.look)), { bot: 1, ready: true })); } }
-  view() { return this.seats.map((s) => ({ name: s.name, look: s.look, bot: s.bot, wins: s.wins, ready: s.ready })); }
+  view() { return this.seats.map((s) => ({ name: s.name, look: s.look, sty: s.sty, bot: s.bot, wins: s.wins, ready: s.ready })); }
   roster() { const v = this.view(); this.seats.forEach((s, i) => s.conn && this.net.tx(s.conn, { t: 'roster', v, i, cap: this.cap, ph: this.phase })); this.ui.roster(v, this.my, this.cap); }
   askFill() { if (this.host) { if (this.phase === 'lobby') { this.fill(); this.begin(); } } else this.net.send({ t: 'fill' }); }
   begin() { if (this.phase !== 'lobby' && this.phase !== 'final') return; clearTimeout(this.fullT); if (this.net) this.net.lock(); for (const s of this.seats) { s.wins = 0; s.specs = []; s.again = 0; } this.prev = []; this.round = 0; this.nextRound(); }
@@ -48,7 +49,7 @@ export class Game {
   onForge(m) { this.phase = 'forge'; if (!this.host && this.me.starter) this.net.send({ t: 'start', id: this.me.starter }); this.round = m.round; this.dropWorld(); this.ui.forge(m); }
   dropWorld() { clearTimeout(this.cdT); if (this.w) { this.stage.unload(); this.w.free(); this.w = null; } }
   start(m) {
-    this.dropWorld(); this.phase = 'load'; const cl = !this.host; this.ui.load(m); this.w = new World(this.R, { map: buildMap(m.id, m.seed), mode: makeMode(m.id), seed: m.seed, host: this.host, nav: this.host, fx: this.stage.fxp, debris: [60, 110, 170][this.stage.tier], send: (ev) => this.out(ev), players: m.v.map((s, i) => ({ name: s.name, look: s.look, bot: !!s.bot, me: i === this.my, controlled: i === this.my || this.host && !!s.bot, skill: this.skill, specs: [starter(m.starts && m.starts[i]), ...(m.specs[i] || []).slice(0, SLOTS).map((t) => forge(clean(t)))] })) });
+    this.dropWorld(); this.phase = 'load'; const cl = !this.host; this.ui.load(m); this.w = new World(this.R, { map: buildMap(m.id, m.seed), mode: makeMode(m.id), seed: m.seed, host: this.host, nav: this.host, fx: this.stage.fxp, debris: [60, 110, 170][this.stage.tier], send: (ev) => this.out(ev), players: m.v.map((s, i) => ({ name: s.name, look: s.look, sty: s.sty, bot: !!s.bot, me: i === this.my, controlled: i === this.my || this.host && !!s.bot, skill: this.skill, specs: [starter(m.starts && m.starts[i]), ...(m.specs[i] || []).slice(0, SLOTS).map((t) => forge(clean(t)))] })) });
     this.over = false; this.wt = 0; this.stage.load(this.w); if (cl) this.net.send({ t: 'loaded' });
   }
   onOver(m) { this.phase = 'over'; if (this.w) this.w.live = false; m.wins.forEach((n, i) => { if (this.seats[i]) this.seats[i].wins = n; }); this.ui.result(m); }
@@ -81,7 +82,7 @@ export class Game {
   takeOver(p) { const w = this.w; p.bot = true; p.controlled = true; p.buf.length = 0; const t = p.pos; p.body.setBodyType(this.R.RigidBodyType.Dynamic, true); p.body.lockRotations(true, true); p.body.setTranslation({ x: t.x, y: t.y + 1.05, z: t.z }, true); p.started = false; p.skill = this.skill; p.brain = new Bot(w, p); for (const e of w.effects) if (e.p === p) e.own = true; }
   // ───── clock ─────
   tick(dt) {
-    const w = this.w; if (!w) return 1; this.acc += Math.min(dt, 0.12); let n = 0; const H = 1 / 60; while (this.acc >= H && n < 6) { this.acc -= H; n++; const p = w.players[this.my]; if (p && this.phase === 'live' && !this.auto) { const I = this.input; Object.assign(p.in, I); p.in.ab = I.ab.slice(); if (I.done) I.done(); p.aimYaw = this.stage.look.yaw; p.aimPitch = clamp(this.stage.look.pitch + 0.1, -1.2, 1.2); p.assist = this.touch ? 0.88 : 0.95; } else if (p && !p.brain) Object.assign(p.in, { x: 0, z: 0, jump: false, punch: false, block: false, ab: [] }); for (const q of w.players) (q.pp = q.pp || q.pos.clone()).copy(q.pos); w.step(H); if (++this.tk % 3 === 0) this.sync(); if (this.host && this.phase === 'live' && w.mode.over && !this.over) { this.over = true; const o = w.mode.over; setTimeout(() => this.phase === 'live' && this.finish(o), 900 * this.quick); } if (!this.w) return 1; } if (n >= 6) this.acc = 0; return this.acc / H;
+    const w = this.w; if (!w) return 1; this.acc += Math.min(dt, 0.12); let n = 0; const H = 1 / 60; while (this.acc >= H && n < 6) { this.acc -= H; n++; const p = w.players[this.my]; if (p && this.phase === 'live' && !this.auto) { const I = this.input; Object.assign(p.in, I); p.in.ab = I.ab.slice(); if (I.done) I.done(); p.aimYaw = this.stage.look.yaw; p.aimPitch = clamp(this.stage.look.pitch + (p.fpv ? 0 : 0.1), -1.25, 1.2); p.assist = this.touch ? 0.88 : 0.95; } else if (p && !p.brain) Object.assign(p.in, { x: 0, z: 0, jump: false, punch: false, block: false, ab: [] }); for (const q of w.players) (q.pp = q.pp || q.pos.clone()).copy(q.pos); w.step(H); if (++this.tk % 3 === 0) this.sync(); if (this.host && this.phase === 'live' && w.mode.over && !this.over) { this.over = true; const o = w.mode.over; setTimeout(() => this.phase === 'live' && this.finish(o), 900 * this.quick); } if (!this.w) return 1; } if (n >= 6) this.acc = 0; return this.acc / H;
   }
   quit() { clearTimeout(this.deadline); clearTimeout(this.loadT); clearTimeout(this.nextT); clearTimeout(this.fullT); this.dropWorld(); if (this.net) this.net.close(); this.phase = 'gone'; }
 }

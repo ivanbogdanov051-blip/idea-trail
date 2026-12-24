@@ -4,16 +4,16 @@ import { clamp } from './util.js';
 
 const TAU = Math.PI * 2;
 /** Put things on a track by "across, up, along" from a point with a heading. */
-const frame = (x, y, z, yaw) => { const s = Math.sin(yaw), c = Math.cos(yaw); return (dx, dz = 0) => [x + dx * c + dz * s, z - dx * s + dz * c]; };
-function gate(b, x, y, z, yaw, W, mat = 'gold') { const P = frame(x, y, z, yaw); for (const s of [-1, 1]) { const [px, pz] = P(s * W / 2); b.box(px, y - 0.4, pz, 0.7, 5.4, 0.7, 'candy', { yaw }); b.m.lamps.push([px, y + 4.6, pz]); } b.box(x, y + 5, z, W + 0.8, 0.9, 0.7, mat, { yaw, cap: 1 }); }
-const pad = (b, x, y, z, yaw, pitch, pow = 21, w = 2.8) => b.m.blocks.push({ p: [x, y + 0.05, z], s: [w, 0.12, 4], mat: 'candy', q: qy(yaw, pitch), role: 'boost', dir: [Math.sin(yaw), 0, Math.cos(yaw)], pow, hp: 60, anchored: true });
-const spinner = (b, x, y, z, len, rate) => b.m.movers.push({ kind: 'spin', p: [x, y, z], rate, hazard: 1, reach: len / 2 + 2, mat: 'candy', parts: [{ geo: 'box', s: [len, 0.35, 0.35], o: [0, 0, 0] }, { geo: 'cyl', s: [0.8, 1.6, 0.8], o: [0, 0, 0] }] });
-const hammer = (b, x, y, z, yaw, phase) => b.m.movers.push({ kind: 'swing', p: [x, y + 6.6, z], rate: 0.25, phase, arc: 1.05, yaw, hazard: 1, reach: 8, mat: 'metal', parts: [{ geo: 'box', s: [0.16, 5, 0.16], o: [0, -2.4, 0] }, { geo: 'box', s: [1.6, 1.1, 1.1], o: [0, -5.2, 0], mat: 'ice' }] });
+export const frame = (x, y, z, yaw) => { const s = Math.sin(yaw), c = Math.cos(yaw); return (dx, dz = 0) => [x + dx * c + dz * s, z - dx * s + dz * c]; };
+export function gate(b, x, y, z, yaw, W, mat = 'gold') { const P = frame(x, y, z, yaw); for (const s of [-1, 1]) { const [px, pz] = P(s * W / 2); b.box(px, y - 0.4, pz, 0.7, 5.4, 0.7, 'candy', { yaw }); b.m.lamps.push([px, y + 4.6, pz]); } b.box(x, y + 5, z, W + 0.8, 0.9, 0.7, mat, { yaw, cap: 1 }); }
+export const pad = (b, x, y, z, yaw, pitch, pow = 21, w = 2.8) => b.m.blocks.push({ p: [x, y + 0.05, z], s: [w, 0.12, 4], mat: 'candy', q: qy(yaw, pitch), role: 'boost', dir: [Math.sin(yaw), 0, Math.cos(yaw)], pow, hp: 60, anchored: true });
+export const spinner = (b, x, y, z, len, rate) => b.m.movers.push({ kind: 'spin', p: [x, y, z], rate, hazard: 1, reach: len / 2 + 2, mat: 'candy', parts: [{ geo: 'box', s: [len, 0.35, 0.35], o: [0, 0, 0] }, { geo: 'cyl', s: [0.8, 1.6, 0.8], o: [0, 0, 0] }] });
+export const hammer = (b, x, y, z, yaw, phase) => b.m.movers.push({ kind: 'swing', p: [x, y + 6.6, z], rate: 0.25, phase, arc: 1.05, yaw, hazard: 1, reach: 8, mat: 'metal', parts: [{ geo: 'box', s: [0.16, 5, 0.16], o: [0, -2.4, 0] }, { geo: 'box', s: [1.6, 1.1, 1.1], o: [0, -5.2, 0], mat: 'ice' }] });
 
 /** Road in two lanes, so a hole never takes the whole width. */
 const road = (b, F, W, y, len, th, mat, yaw, pitch) => { for (const s of [-1, 1]) { const [x, z] = F(s * W / 4); b.m.blocks.push({ p: [x, y, z], s: [W / 2, th, len], mat, q: qy(yaw, pitch), anchored: true, hp: 240 }); } };
 /** A closed circuit. pt(t) gives [x, y, z] for t from 0 to 1. */
-function circuit(b, { n, pt, W, per = 8, goal = 560, bank = 1.2, mat, on }) {
+export function circuit(b, { n, pt, W, per = 8, goal = 560, bank = 1.2, mat, on }) {
   const r = b.r, P = (i) => pt((((i % n) + n) % n) / n), H = (i) => { const a = P(i), c = P(i + 1); return { a, c, dx: c[0] - a[0], dy: c[1] - a[1], dz: c[2] - a[2], L: Math.hypot(c[0] - a[0], c[2] - a[2]), yaw: Math.atan2(c[0] - a[0], c[2] - a[2]) }; }, bend = (a, c) => Math.abs(Math.atan2(Math.sin(c - a), Math.cos(c - a)));
   let len = 0; for (let i = 0; i < n; i++) {
     const h = H(i), pitch = Math.atan2(-h.dy, h.L), wide = Math.tan((bend(H(i - 1).yaw, h.yaw) + bend(h.yaw, H(i + 1).yaw)) / 4) * W, L = Math.hypot(h.L, h.dy), mx = (h.a[0] + h.c[0]) / 2, my = (h.a[1] + h.c[1]) / 2, mz = (h.a[2] + h.c[2]) / 2, F = frame(mx, my, mz, h.yaw); len += L;
@@ -27,7 +27,7 @@ function circuit(b, { n, pt, W, per = 8, goal = 560, bank = 1.2, mat, on }) {
   b.m.start = { ...ck(-1), r: W }; b.m.checks.push(b.m.start); for (let l = 1; l <= laps; l++) for (let k = 1; k <= per; k++) b.m.checks.push({ ...ck(Math.round(k * n / per)), lap: l, end: k === per ? 1 : 0 }); b.m.laps = laps; b.m.per = per; b.m.len = len; return B;
 }
 /** An open track, one slab after another. on(i, at) dresses a slab; gaps(i) says where the floor is missing. */
-function run(b, { N, W, L = 6, drop, turn, mat, wall, gaps = () => 0, on, check = 6, side = [1.3, 2.5] }) {
+export function run(b, { N, W, L = 6, drop, turn, mat, wall, gaps = () => 0, on, check = 6, side = [1.3, 2.5] }) {
   const r = b.r; let x = 0, y = 0, z = 0, yaw = 0, tn = 0, dist = 0; const path = (b.m.path = [[0, 0, -4, 0]]); b.slab(0, 0, -4, W, 8, 1, 'snow', { hp: 1e9, lock: 1 }); for (let i = 0; i < 4; i++) b.spawn(-W * 0.3 + i * W * 0.2, T, -4.5, 0);
   for (let i = 0; i < N; i++) {
     if (i % 5 === 0) tn = r.r(-turn, turn); if (![1, 0, -1, -2, -3, -4].some((k) => gaps(i + k))) yaw = clamp(yaw + tn, -1.1, 1.1); const last = i >= N - 3, gap = !last && gaps(i), d = gap ? gap[1] : last ? 0 : gaps(i + 1) ? 0.1 : i < 2 ? drop[0] : r.r(drop[0], drop[1]), l = gap ? gap[0] : L, s = Math.sin(yaw), c = Math.cos(yaw), pitch = Math.atan2(d, l), len = Math.hypot(l, d), mx = x + s * l / 2, mz = z + c * l / 2, my = y - d / 2, F = frame(mx, my, mz, yaw);
@@ -42,7 +42,7 @@ function run(b, { N, W, L = 6, drop, turn, mat, wall, gaps = () => 0, on, check 
   const s = Math.sin(yaw), c = Math.cos(yaw); gate(b, x - s, y, z - c, yaw, W); b.m.blocks.push({ p: [x + s * 6, y - 0.5, z + c * 6], s: [W + 6, 1, 13], mat: 'snow', q: qy(yaw), anchored: true, hp: 1e9, lock: 1 }); b.m.start = { x: 0, y: T, z: -4, yaw: 0, r: 5 }; b.m.checks.unshift(b.m.start); b.m.killY = y - 14; b.m.water = y - 13; b.m.deep = 13; b.m.len = dist; return b.done();
 }
 /** Islands with a long way round for runners; o.between dresses the air between two of them. */
-function islands(b, { N, gap, up, bow, between, dress, size = [7.4, 8.6] }) {
+export function islands(b, { N, gap, up, bow, between, dress, size = [7.4, 8.6] }) {
   const r = b.r; let x = 0, y = 0, z = 0, yaw = 0, low = 0;
   for (let i = 0; i < N; i++) {
     const last = i === N - 1, w = last ? 10 : r.r(...size), P = frame(x, y, z, yaw), [cx, cz] = P(0, 4); b.slab(cx, y, cz, w, 8, 1, i % 3 === 1 ? 'ice' : 'snow', { yaw, hp: 1e9, lock: 1 }); b.box(cx, y - 3.4, cz, w * 0.66, 2.4, 5.4, 'rock', { yaw, anchored: true, lock: 1 }); b.box(cx, y - 5.4, cz, w * 0.36, 2, 3, 'rock', { yaw, anchored: true, lock: 1 });

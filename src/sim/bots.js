@@ -2,6 +2,7 @@
 import { V, clamp, wrap, fwd, damp, dampA } from './util.js';
 import { G } from './groups.js';
 import { flierOf } from './flight.js';
+import { wanted } from './powers.js';
 const t1 = V();
 /** How far each kind of travel takes a bot: nearest, furthest, steepest climb. */
 const REACH = { glide: [11, 46, -0.02], rail: [10, 46, 0.35], jetpack: [10, 42, 0.5], board: [12, 60, 0.05], swing: [12, 28, 0.15], zip: [9, 40, 0.9], portal: [7, 26, 0.9], pearl: [8, 22, 0.35], cannon: [14, 25.5, 0], cyclone: [10, 45, 0.1], grapple: [7, 30, 0.9] };
@@ -36,6 +37,7 @@ export class Bot {
     else if (goal.wander) { if (!this.wTo || Math.hypot(p.pos.x - this.wTo.x, p.pos.z - this.wTo.z) < 1.3 || this.repath <= 0) { this.repath = 1.5; let best = null, bs = -1e9; const n0 = w.nav.nearest(p.pos, 3); if (n0) for (let i = 0; i < 18; i++) { const N = w.nav.nodes[Math.floor(Math.random() * w.nav.nodes.length)]; if (!N.block.alive || Math.abs(N.y - n0.y) > 1.5) continue; const d = Math.hypot(N.x - p.pos.x, N.z - p.pos.z); if (d < 3 || d > 11) continue; let s = Math.random() * 4; for (const b of N.block.nb) if (b.alive) s += 1; if (s > bs) { bs = s; best = N; } } this.wTo = best || this.wTo; } at = this.wTo; }
     else if (goal.ball) { const b = w.mode.ballPos(), Z = goal.ball * w.map.goalZ, dx = b.x, dz = b.z - Z, L = Math.hypot(dx, dz) || 1; const side = this.p.id % 4 > 1 && Math.abs(b.z - Z) < 18 ? 1 : 1; at = { x: b.x + dx / L * 1.9 * side, y: 0, z: b.z + dz / L * 1.9 }; const toBall = Math.hypot(b.x - p.pos.x, b.z - p.pos.z), beh = (p.pos.x - b.x) * dx / L + (p.pos.z - b.z) * dz / L; if (beh > 0.7 && toBall < 3.4) { this.direct = { x: b.x - dx / L * 2, z: b.z - dz / L * 2 }; this.mode = 'direct'; p.aimYaw = Math.atan2(-dx, -dz); return; } at.x = clamp(at.x, -13, 13); if (beh < 0) at.x += (p.pos.x > b.x ? 1 : -1) * 2.2; }
     else if (foe) { at = foe.pos; r = 1.4; const mel = !this.p.specs.some((s) => s.style === 'ranged'); this.mode = foe.pos.distanceTo(p.pos) < (mel ? 3 : 8) && Math.abs(foe.pos.y - p.pos.y) < 1.4 ? 'melee' : 'go'; if (goal.chase && foe.pos.distanceTo(p.pos) < 3) { this.mode = 'direct'; this.direct = foe.pos; } }
+    if (!goal.flee && !goal.ball && !(goal.hold && this.mode === 'idle') && this.mode !== 'direct') { const u = wanted(w, p, goal.course ? 4.5 : 10); if (u && !(this.mode === 'melee' && p.hp > 60 && foe && foe.pos.distanceTo(p.pos) < 3)) { at = u; r = 0.3; this.mode = 'go'; } }
     this.at = at; this.r = r; if (!at || this.mode !== 'go') { if (this.mode === 'melee') this.path = null; return; }
     const from = w.nav.nearest(p.pos, 3), to = w.nav.nearest(at, 4); if (!from || !to || !p.ground && this.path) return; if (this.path && this.path.goal === to.i && this.stuck < 1.1 && this.k < this.path.length) return;
     const P = w.nav.path(from, to); this.path = P; this.k = P && P.length > 1 ? 1 : 0; if (P) P.goal = to.i; this.stuck = 0;

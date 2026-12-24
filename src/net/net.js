@@ -2,6 +2,7 @@
 // and hosts; everyone after that finds them there. Once a match starts the slot is released for the next group.
 import { Peer } from 'peerjs';
 import { color } from '../colors.js';
+import { cleanStyle } from '../style.js';
 const PRE = 'midnightforge-v1-', SLOTS = 10; export const CAP = { quad: 4, duo: 2 };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const opts = {}; export const setPeerOptions = (o) => Object.assign(opts, o);
@@ -21,7 +22,7 @@ export class Net {
   }
   tries = 0;
   async tryJoin(n) {
-    const p = await this.anon(); if (this.closed) return 'closed'; return new Promise((res) => { let done = 0; const c = p.connect(this.id(n), { reliable: true, serialization: 'json', metadata: { name: this.me.name, look: this.me.look } }), fin = (r) => { if (done) return; done = 1; clearTimeout(t); this.perr = null; if (r !== 'joined') try { c.close(); } catch {} res(r); }, t = setTimeout(() => fin('dead'), 9000);
+    const p = await this.anon(); if (this.closed) return 'closed'; return new Promise((res) => { let done = 0; const c = p.connect(this.id(n), { reliable: true, serialization: 'json', metadata: { name: this.me.name, look: this.me.look, sty: this.me.sty } }), fin = (r) => { if (done) return; done = 1; clearTimeout(t); this.perr = null; if (r !== 'joined') try { c.close(); } catch {} res(r); }, t = setTimeout(() => fin('dead'), 9000);
       this.perr = (e) => { if (e.type === 'peer-unavailable') fin('empty'); else if (e.type !== 'webrtc') fin('dead'); };
       if (!c) return fin('dead'); c.on('data', (d) => { if (!done) { if (d && d.t === 'yes') { if (this.role === 'host') this.drop(); this.role = 'client'; this.conns = [c]; this.wire(c); fin('joined'); this.ev.joined(d); } else fin('full'); return; } this.recv(c, d); }); c.on('close', () => { fin('dead'); this.gone(c); }); c.on('error', () => fin('dead')); });
   }
@@ -29,7 +30,7 @@ export class Net {
     this.ev.status('Opening a lobby'); return new Promise((res) => { const p = new Peer(this.id(n), opts); let done = 0; const fin = (r) => { if (!done) { done = 1; clearTimeout(t); if (r !== 'ok') p.destroy(); res(r); } }, t = setTimeout(() => fin('dead'), 12000);
       p.on('open', () => { if (done) return; this.hp = p; this.role = 'host'; this.slot = n; fin('ok'); this.ev.host(); this.probe = setInterval(() => this.lower(), 12000); });
       p.on('error', (e) => { if (e.type === 'unavailable-id') fin('taken'); else if (!done) fin('dead'); }); p.on('disconnected', () => { if (this.role === 'host') this.again(p); });
-      p.on('connection', (c) => { c.on('open', () => { if (this.closed || !this.open || this.conns.length >= CAP[this.kind] - 1) { try { c.send({ t: 'no' }); } catch {} setTimeout(() => c.close(), 700); return; } this.conns.push(c); c.meta = { name: String(c.metadata && c.metadata.name || 'Player').slice(0, 14), look: color(c.metadata && c.metadata.look) }; c.send({ t: 'yes' }); this.wire(c); this.ev.join(c); }); c.on('data', (d) => this.conns.includes(c) && this.recv(c, d)); c.on('close', () => this.gone(c)); c.on('error', () => this.gone(c)); }); });
+      p.on('connection', (c) => { c.on('open', () => { if (this.closed || !this.open || this.conns.length >= CAP[this.kind] - 1) { try { c.send({ t: 'no' }); } catch {} setTimeout(() => c.close(), 700); return; } this.conns.push(c); c.meta = { name: String(c.metadata && c.metadata.name || 'Player').slice(0, 14), look: color(c.metadata && c.metadata.look), sty: cleanStyle(c.metadata && c.metadata.sty) }; c.send({ t: 'yes' }); this.wire(c); this.ev.join(c); }); c.on('data', (d) => this.conns.includes(c) && this.recv(c, d)); c.on('close', () => this.gone(c)); c.on('error', () => this.gone(c)); }); });
   }
   /** Alone in a higher slot? Move down so lonely hosts meet each other. */
   async lower() { if (this.busy || this.role !== 'host' || !this.open || this.conns.length || !this.slot) return; this.busy = 1; const old = this.hp; try { for (let i = 0; i < this.slot; i++) { const r = await this.tryJoin(i); if (r === 'joined') { old.destroy(); break; } if (this.conns.length || !this.open) break; } } catch {} this.busy = 0; }
