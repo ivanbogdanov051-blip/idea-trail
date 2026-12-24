@@ -5,8 +5,9 @@ import { G } from './groups.js';
 import { ELEMENTS } from '../forge/elements.js';
 import { raise, dropPiece, gapTo, pathTile, BUILDS } from './builds.js';
 import { packMakers, startPath, trait, trackTime, unfold } from './pack-acts.js';
+import { TRIPS, startTrip, steadyTrip, tripTime, travelMakers } from './travel.js';
 
-export const MOVE = { dash: [0.24, 27], leap: [4, 0], blink: [0, 9], fly: [3, 0], roll: [0.5, 14], spin: [0.8, 0], slam: [3, 0], speed: [0, 0], slide: [0.85, 18], dance: [2.4, 0], grapple: [1.5, 27], path: [0.6, 0] };
+export const MOVE = { dash: [0.24, 27], leap: [4, 0], blink: [0, 9], fly: [3, 0], roll: [0.5, 14], spin: [0.8, 0], slam: [3, 0], speed: [0, 0], slide: [0.85, 18], dance: [2.4, 0], grapple: [1.5, 27], path: [0.6, 0], trip: [3, 0] };
 const KB = { melee: 8, proj: 6, beam: 1, spray: 1.4, chain: 5, nova: 11.5, strike: 8, zone: 0.6, tornado: 6, wave: 10.5, trap: 12, orbit: 6.5, ride: 12, aura: 1, trail: 0.5, push: 14, pull: -11, spikes: 9, build: 8, wreck: 8, rite: 5 };
 const HEAVY = new Set(['smash', 'overhead', 'uppercut', 'kick', 'bash', 'chop']);
 const FLURRY = 0.1, FLURRY_STYLE = { punch: ['punch', 'punchL'], kick: ['kick', 'punchL', 'kick', 'punch'], slash: ['slash', 'overhead', 'slash', 'uppercut'], stab: ['stab', 'thrust'], thrust: ['thrust', 'stab'], claw: ['claw', 'slash'], hit: ['punch', 'punchL', 'kick'] };
@@ -30,8 +31,9 @@ export function castStart(w, p, i, auto, at) {
   const s = p.specs[i]; if (!s || p.hp <= 0 || p.rag || p.st.freeze || p.st.stun || !(w.live || w.sandbox)) return false;
   if (w.mode && w.mode.noAbilities) return false;
   if (!auto && ['passive', 'hurt', 'jump', 'onhit', 'kill', 'low', 'block'].includes(s.trigger)) return false;
+  if (!auto && p.mv && p.mv.type === 'trip' && p.mv.slot === i && s.moves.length) { if (p.mv.t > 0.35 && !p.mv.T.brief) p.stopMove(); return false; } // press again to get off
   if (s.trigger === 'toggle' && !auto) { p.toggled = p.toggled || {}; p.toggled[i] = !p.toggled[i]; if (!p.toggled[i]) for (const q of p.inst.filter((x) => x.slot === i)) stopInstance(w, p, q); return true; }
-  if (p.cd[i] > 0 || p.mv && !auto && p.mv.type !== 'fly' && s.moves.length) return false;
+  if (p.cd[i] > 0 || p.mv && !auto && p.mv.type !== 'fly' && p.mv.type !== 'trip' && s.moves.length) return false;
   if (p.mv && auto && s.moves.length) return false;
   if (s.trigger === 'charge' && !auto) { if (p.charging) return false; w.emit({ t: 'chg', p: p.id, s: i }); return true; }
   go(w, p, i, 0, at); return true;
@@ -62,7 +64,7 @@ function one(w, p, q, k, when) {
     if (a.k === 'melee' && a.flurry) { for (let j = 0; j < a.flurry; j++) w.wait(j * FLURRY, () => { if (p.hp > 0 && !p.rag && !p.st.freeze && !p.st.stun) send(w, p, q, k, { n: 1, j }); }); return; }
     if (many > 1 && !['proj', 'spikes'].includes(a.k)) { const gap = { melee: 0.3, wave: 0.28, nova: 0.3, spray: 0.8, beam: 0, zone: 0, orbit: 0, aura: 0, trail: 0, strike: 0.2 }[a.k] ?? 0.32, n = a.k === 'strike' ? Math.ceil(a.n / many) : 1; for (let j = 0; j < many; j++) if (!gap) send(w, p, q, k, { n: a.n, j }); else w.wait(j * gap, () => { if (p.hp > 0 && !p.rag && !p.st.freeze) send(w, p, q, k, { n, j }); }); return; } // one after another, or together
     if (a.k === 'proj' && (a.pattern === 'burst' || a.pattern === 'gate') || when === 'during' && ['proj', 'strike', 'trap', 'nova'].includes(a.k)) {
-      const n = a.k === 'strike' || a.k === 'proj' || a.k === 'trap' ? a.n : 3, mv = q.s.moves[0], D = when === 'during' && mv ? Math.max(0.35, mv.m === 'leap' ? (mv.hang ? 1.5 : 0.75) : (mv.pid ? trackTime(mv.pid) : MOVE[mv.m][0] || 0.4) * 0.9) : a.pattern === 'gate' ? Math.min(1.7, 0.35 + n * 0.06) : Math.min(1.5, n * 0.075), t0 = when === 'during' ? 0.12 : 0;
+      const n = a.k === 'strike' || a.k === 'proj' || a.k === 'trap' ? a.n : 3, mv = q.s.moves[0], D = when === 'during' && mv ? Math.max(0.35, mv.m === 'leap' ? (mv.hang ? 1.5 : 0.75) : (mv.m === 'trip' ? tripTime(mv) : mv.pid ? trackTime(mv.pid) : MOVE[mv.m][0] || 0.4) * 0.9) : a.pattern === 'gate' ? Math.min(1.7, 0.35 + n * 0.06) : Math.min(1.5, n * 0.075), t0 = when === 'during' ? 0.12 : 0;
       for (let j = 0; j < n; j++) w.wait(t0 + D * j / n, () => { if (p.hp > 0 && !p.st.freeze) send(w, p, q, k, { n: 1, j }); }); return;
     }
     send(w, p, q, k);
@@ -82,6 +84,7 @@ function behind(w, p) {
 function startMove(w, p, q, k) {
   const m = q.s.moves[k]; if (!m) return; q.k = k; const [dur, sp] = MOVE[m.m], ch = 1 + (q.c || 0) * 0.45, pow = m.pow * ch, steady = q.steady;
   const d = fwd(p.aimYaw, p.ground ? Math.max(0, p.aimPitch * 0.7) : p.aimPitch); const il = Math.hypot(p.in.x, p.in.z); if (il > 0.3 && !['melee', 'ranged'].includes(q.s.style)) d.set(p.in.x / il, p.aimPitch > 0.5 ? 0.4 : 0, p.in.z / il); d.multiplyScalar(m.dir);
+  if (steady && m.m === 'trip') return steadyTrip(p, m);
   if (steady) { // always-on motion becomes a lasting boost instead of an endless dash
     if (m.m === 'leap' || m.m === 'slam') p.superJump = 1.3; w.emit({ t: 'st', p: p.id, s: m.m === 'fly' || m.m === 'blink' ? 'float' : 'speed', d: 9999 }); return; }
   if (m.m === 'speed') { w.emit({ t: 'st', p: p.id, s: 'speed', d: 3 + 1.5 * pow }); w.emit({ t: 'mv', p: p.id, m: 'speed', d: 0.4 }); return moveEnd(w, p, q); }
@@ -91,6 +94,7 @@ function startMove(w, p, q, k) {
     p.pos.copy(to); p.vel.multiplyScalar(0.3); p.body.setTranslation({ x: to.x, y: to.y + 1.05, z: to.z }, true); p.started = false; w.emit({ t: 'mv', p: p.id, m: 'blink', d: 0.3, s: [arr(o), arr(to), q.s.el] }); w.wait(0.05, () => moveEnd(w, p, q)); return;
   }
   p.stopMove(); p.climb = null;
+  if (m.m === 'trip') { const r = startTrip(w, p, m, q, d, pow, q.s.el); if (!r) return moveEnd(w, p, q); p.mv = r; w.emit({ t: 'mv', p: p.id, m: 'trip:' + m.tid, d: +r.dur.toFixed(2), s: q.s.el }); return; }
   if (m.m === 'path') { p.mv = startPath(w, p, m, q, d, pow); if (!p.mv) return moveEnd(w, p, q); p.started = false; w.emit({ t: 'mv', p: p.id, m: 'path:' + m.pid, d: +p.mv.dur.toFixed(2), s: q.s.el }); return; }
   p.mv = { type: m.m, t: 0, dur: m.m === 'dash' ? dur * pow ** 0.6 : m.m === 'fly' ? dur * pow : dur, sp: sp * (m.m === 'dash' ? pow ** 0.5 : 1), d: d.normalize(), dir: m.dir, pow, hang: m.hang, inst: q };
   // Casting happens after this tick's speed went to physics. started = false stops the next tick from reading the old speed back.
@@ -304,7 +308,7 @@ const makers = {
       if (a.shoots && (this.tk -= dt) <= 0) { const T = w.target(p, p.eye(), fwd(p.aimYaw, p.aimPitch), 30, 0.3); if (T) { this.tk = 1.6; shot(w, p, x, p.eye(), T, a, 'cannonball', 8, 1); } } }, finish() { if (p.mount === M) p.mount = null; w.fx.dismount && w.fx.dismount(p, a); } });
   },
 };
-Object.assign(makers, packMakers({ base, area, groundAt, strikeAt, ballKick, gust: gustDebris, make: (k, ...z) => makers[k](...z) }));
+Object.assign(makers, packMakers({ base, area, groundAt, strikeAt, ballKick, gust: gustDebris, make: (k, ...z) => makers[k](...z) }), travelMakers({ base, area, strikeAt }));
 function buff(w, p, a, x, k) { p.play('raise', 0.5, { el: a.el }); base(w, p, a, x, k, x.steady ? 1e9 : Math.min(x.dur, k === 'invis' ? 5 : 7), { update() { if (p.hp <= 0) { this.dead = true; return; } p.st[k] = 0.15; if (k === 'giant') p.big = x.steady ? 1.35 : 1.5 + 0.15 * a.s; if (k === 'invis' && x.steady) p.st.invis = this.t % 8 < 4 ? 0.15 : 0; } }); }
 function cone(w, p, a, x, L, c, s) { p.play(s > 0 ? 'slamcast' : 'grapple', 0.45, { face: 1 }); const o = x.o.clone(); base(w, p, a, x, s > 0 ? 'push' : 'pull', 0.5, { o, d: x.d.clone(), L }); const m = o.clone().addScaledVector(x.d, L / 2); if (s > 0) gustDebris(w, m, L * 0.7, 14); if (!x.own) return; for (const q of w.bodies(p, m, L / 2 + 0.5)) { t1.copy(q.pos).sub(p.pos).setY(0); const D = t1.length(); t1.normalize(); if (t1.dot(t2.copy(x.d).setY(0).normalize()) < c) continue; strikeAt(w, p, q, a, 0, t1.clone().multiplyScalar(s), x.mul, { kb: s > 0 ? 14 : clamp(D * 1.35, 5, 15), up: 5, st: a.st === 'pull' || a.st === 'knock' ? null : a.st }); } if (s > 0) w.smash(o.clone().addScaledVector(x.d, 2.4), 1.5, power('push', a, 1)); ballKick(w, m, L / 2, 15, x.d.clone().multiplyScalar(s)); }
 function shot(w, p, x, o, T, a, arch, dmg, s) { t1.copy(T.pos).setY(T.pos.y + 0.8).sub(o).normalize(); w.emit({ t: 'act', shot: 1, p: p.id, id: nid(w, p), o: arr(o.clone().addScaledVector(t1, 0.4)), d: arr(t1), sp: { arch, el: a.el, dmg, st: ['freeze', 'stun', 'root'].includes(a.st) ? 'slow' : a.st, s } }); }

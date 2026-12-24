@@ -2,6 +2,8 @@
 import { V, clamp, wrap, fwd, damp, dampA } from './util.js';
 import { G } from './groups.js';
 const t1 = V();
+/** How far each kind of travel takes a bot: nearest, furthest, steepest climb. */
+const REACH = { glide: [11, 46, -0.02], rail: [10, 46, 0.35], jetpack: [10, 42, 0.5], board: [12, 60, 0.05], swing: [12, 28, 0.15], zip: [9, 40, 0.9], portal: [7, 26, 0.9], pearl: [8, 22, 0.35], cannon: [14, 25.5, 0], cyclone: [10, 45, 0.1], grapple: [7, 30, 0.9] };
 export class Bot {
   constructor(w, p) { this.w = w; this.p = p; this.path = null; this.k = 0; this.think = Math.random() * 0.3; this.repath = 0; this.stuck = 0; this.side = Math.random() < 0.5 ? 1 : -1; this.fireT = 1.2 + Math.random() * 1.5; this.hold = null; this.last = V(); this.wob = Math.random() * 9; this.punch = 0; }
   update(dt) {
@@ -24,6 +26,7 @@ export class Bot {
   }
   plan(goal, foe, foes) {
     const w = this.w, p = this.p; let at = null, r = 1; this.mode = 'go';
+    if (goal.course && p.mv && p.mv.type === 'trip' && this.air) return;
     if (goal.course) { const C = w.map.checks, c = C[Math.min(p.cp, C.length - 1)]; at = c; if (p.cp >= C.length - 1 && w.map.top) at = { x: 0, y: w.map.top, z: 0 }; r = 0.8; }
     else if (goal.smash) { let b = this.toy; if (!b || !b.alive || Math.random() < 0.04) { let s = 1e9; for (const q of w.blocks) { if (!q.pts || !q.alive || q.p.y > p.pos.y + 4) continue; const d = q.p.distanceTo(p.pos) - q.pts + ((q.id * 7 + p.id * 13) % 11) * 0.5; if (d < s) { s = d; b = q; } } this.toy = b && b.alive ? b : null; } if (this.toy) { at = { x: b.p.x, y: 0, z: b.p.z }; const d = Math.hypot(b.p.x - p.pos.x, b.p.z - p.pos.z); if (d < 3.4) { this.mode = 'direct'; this.direct = d > 1.7 ? b.p : p.pos; } } else if (foe) at = foe.pos; }
     else if (goal.at) { at = goal.at; r = goal.at.r || 1; if ((goal.hold || goal.fight) && Math.hypot(p.pos.x - at.x, p.pos.z - at.z) < Math.max(1.6, r * 0.7) && Math.abs(p.pos.y - at.y) < 1.5) { if (foe && foe.pos.distanceTo(p.pos) < (goal.fight ? 9 : 5)) { at = foe.pos; this.mode = 'melee'; } else { this.mode = 'idle'; } } }
@@ -37,13 +40,16 @@ export class Bot {
   }
   steer(dt, goal, foe, D) {
     const p = this.p, w = this.w, I = p.in; let tx = null, tz = null, jump = false;
+    if (this.air) { if (p.mv && p.mv.type === 'trip' || (this.air.t -= dt) > 0) return this.sail(); this.air = null; this.path = null; this.think = 0; }
     if (this.mode === 'idle') { I.x = Math.sin(this.wob * 0.7) * 0.25; I.z = Math.cos(this.wob * 0.9) * 0.25; if (!this.safe(I.x, I.z)) I.x = I.z = 0; return; }
     if (this.mode === 'direct' && this.direct) { tx = this.direct.x; tz = this.direct.z; }
     else if (this.mode === 'melee' && foe) { const mel = !p.specs.some((s) => s.style === 'ranged' && p.cd[p.specs.indexOf(s)] < 1.5), want = mel ? 1.2 : 6, a = Math.atan2(p.pos.x - foe.pos.x, p.pos.z - foe.pos.z) + this.side * 0.6; if (Math.random() < dt * 0.5) this.side *= -1; tx = foe.pos.x + Math.sin(a) * want; tz = foe.pos.z + Math.cos(a) * want; if (Math.random() < dt * 0.35) jump = true; }
     else if (this.path && this.k < this.path.length) {
+      if (p.ground) { for (let j = Math.min(this.path.length - 1, this.k + 12); j > this.k; j--) { const q = this.path[j]; if (Math.abs(q.y - p.pos.y) < 1.5 && Math.hypot(q.x - p.pos.x, q.z - p.pos.z) < 1.4) { this.k = j; this.stuck = 0; break; } } } // carried past some steps: go on from here, never turn back
       let n = this.path[this.k], d = Math.hypot(n.x - p.pos.x, n.z - p.pos.z); const nn = this.path[this.k + 1];
       if (d < (n.ty === 1 ? 0.75 : 0.6) && Math.abs(n.y - p.pos.y) < 1.3 && (p.ground || n.ty === 0) || nn && nn.ty === 0 && n.ty === 0 && Math.hypot(nn.x - p.pos.x, nn.z - p.pos.z) < 1 && p.ground) { this.k++; n = this.path[this.k]; this.stuck = 0; if (!n) { this.path = null; return; } }
-      tx = n.x; tz = n.z; const node = w.nav.nodes[n.i]; if (!node.block.alive) { this.path = null; I.x = I.z = 0; return; } d = Math.hypot(tx - p.pos.x, tz - p.pos.z);
+      tx = n.x; tz = n.z; const node = w.nav.nodes[n.i]; if (p.ground && n.ty === 0) { const v = Math.hypot(p.vel.x, p.vel.z); if (v > 6.5) { let j = this.k; const m = Math.min(this.path.length - 1, this.k + Math.min(5, Math.floor(v / 2.6))); while (j < m && this.path[j + 1].ty === 0 && w.nav.nodes[this.path[j + 1].i].block.alive) j++; tx = this.path[j].x; tz = this.path[j].z; } } // at speed, look further ahead
+      if (!node.block.alive) { this.path = null; I.x = I.z = 0; return; } d = Math.hypot(tx - p.pos.x, tz - p.pos.z);
       if (n.ty === 1 && p.ground && !this.waitHazard(n)) { const pr = this.path[this.k - 1], run = pr ? Math.hypot(pr.x - p.pos.x, pr.z - p.pos.z) : 0; const dir = Math.hypot(p.vel.x, p.vel.z) > 3 ? (p.vel.x * (tx - p.pos.x) + p.vel.z * (tz - p.pos.z)) / (d * Math.hypot(p.vel.x, p.vel.z)) : 0; if (dir > 0.9 || d < 2 || run > 0.9) jump = true; } else if (n.ty === 1 && p.ground) { I.x = I.z = 0; return; }
       if (n.y - p.pos.y > 0.7 && d < 1.3 && p.ground) jump = true;
       if (n.ty === 0 && this.waitHazard(n)) { I.x = I.z = 0; return; }
@@ -66,11 +72,30 @@ export class Bot {
     const p = this.p, w = this.w, I = p.in; if (this.hold) { this.hold.t -= dt; if (this.hold.t <= 0) { I.ab[this.hold.i] = false; this.hold = null; } return; } for (let i = 0; i < p.specs.length; i++) I.ab[i] = false;
     if (goal.ball) { const b = w.mode.ballPos(), d = b.distanceTo(p.pos); if (d < 2.6 && this.punch <= 0 && this.mode === 'direct') { I.punch = true; this.punch = 0.5; } if (this.fireT <= 0 && d < 5 && this.mode === 'direct') return this.use(['melee', 'ranged', 'move'], 4); if (this.fireT > 0 || D > 9) return; }
     if (goal.smash && this.toy) { const d = Math.hypot(this.toy.p.x - p.pos.x, this.toy.p.z - p.pos.z); if (d < 2.2 && this.punch <= 0) { I.punch = true; this.punch = 0.45; } if (this.fireT <= 0 && d < 6 && this.use(d < 3 ? ['melee', 'ranged', 'support', 'move'] : ['ranged', 'melee'], 3)) return; if (this.fireT <= 0) this.fireT = 0.25; if (D > 2.5) return; }
-    const flee = goal.flee, calm = goal.course || goal.wander || flee; if (!flee && foe && D < 1.9 && this.punch <= 0 && Math.abs(foe.pos.y - p.pos.y) < 1.3) { I.punch = true; this.punch = (calm ? 1.1 : 0.42) + (1 - p.skill) * 0.4; }
+    const flee = goal.flee, calm = goal.course || goal.run || goal.wander || flee; if (!flee && foe && D < 1.9 && this.punch <= 0 && Math.abs(foe.pos.y - p.pos.y) < 1.3) { I.punch = true; this.punch = (calm ? 1.1 : 0.42) + (1 - p.skill) * 0.4; }
     if (this.fireT > 0) return; const sight = foe && D < 24 && !w.ray(p.eye(), t1.copy(foe.pos).setY(foe.pos.y + 0.9).sub(p.eye()).normalize(), Math.max(0.1, D - 0.6), G.qStatic);
+    if ((goal.course || goal.run) && p.ground && !p.mv && this.launch(goal)) return; if (goal.clear && this.clearWay(foe, D)) return;
     if (calm) { const n = this.path && this.path[this.k]; if (p.ground && n && n.ty === 0 && this.straight() > 6 && this.use(['move'], D)) return; if (sight && D < 14 && !flee) this.use(['ranged', 'support'], D); else if (flee && foe && D < 7) this.use(['ranged', 'support', 'move'], D); return; }
     if (p.hp < 45 && this.use(['support'], D)) return; if (!foe) return; if (sight && D < 3.6 && this.use(['melee', 'support', 'ranged', 'move'], D)) return; if (sight && this.use(['ranged', D < 9 ? 'move' : 'none', D < 7 ? 'support' : 'none', D < 6 ? 'melee' : 'none'], D)) return; this.fireT = 0.25;
   }
+  /** Looks for a checkpoint further on that one of its travel abilities can reach directly, aims and goes. */
+  launch(goal) {
+    const p = this.p, w = this.w, C = w.map.checks, L = goal.run ? [w.mode.goalFor(p).at] : [2, 1, 0].map((k) => C[p.cp + k]).filter(Boolean);
+    for (let i = 0; i < p.specs.length; i++) {
+      const s = p.specs[i], m = s.moves[0], id = m && m.m === 'trip' ? m.tid : s.acts.some((a) => a.k === 'grapple') ? 'grapple' : null, R = REACH[id]; if (!R || p.cd[i] > 0 || s.trigger !== 'press') continue;
+      for (const c of L) {
+        if (!c) continue; const dx = c.x - p.pos.x, dz = c.z - p.pos.z, d = Math.hypot(dx, dz), dy = c.y - p.pos.y; if (d < R[0] || d > R[1] || dy > d * R[2] + 1.5) continue; const o = p.eye(), to = V(c.x, c.y + (['zip', 'portal', 'grapple'].includes(id) ? 0.3 : 1.5), c.z).sub(o), len = to.length(); to.divideScalar(len); if (w.ray(o, to, len - (id === 'grapple' ? 5 : 1.5), G.qStatic)) continue;
+        p.aimYaw = p.yaw = Math.atan2(dx, dz); p.aimPitch = Math.asin(clamp(to.y, -0.95, 0.95)); if (id === 'pearl') p.aimPitch = clamp(dy / d + d * 0.0155 - 0.19, -0.5, 0.9); if (id === 'cannon') p.aimPitch = (Math.PI - Math.asin(clamp(d / 26, 0, 1))) / 2 - 0.36; p.in.x = dx / d; p.in.z = dz / d; p.in.ab[i] = true; this.hold = { i, t: 0.05 }; this.fireT = 0.6 + Math.random() * (1.4 - p.skill); this.air = m ? { c, id, t: 0.35 } : null; return true;
+      }
+    } return false;
+  }
+  /** Steering while a travel ability carries it. */
+  sail() {
+    const p = this.p, I = p.in, c = this.air.c, id = this.air.id, dx = c.x - p.pos.x, dz = c.z - p.pos.z, d = Math.hypot(dx, dz) || 1, dy = c.y - p.pos.y, slow = d < 1 ? d : 1; I.x = dx / d * slow; I.z = dz / d * slow; p.aimYaw = Math.atan2(dx, dz);
+    if (id === 'jetpack') I.jump = dy > -1.6 && d > 2; else if (id === 'glide') { p.aimPitch = clamp(Math.atan2(dy + 1, d) * 0.9, -0.7, 0.3); I.jump = d < 2.4 && !(p.mv && p.mv.pj); } else if (id === 'rail') { p.aimPitch = clamp((dy + 1.2) / Math.max(4, d), -0.7, 0.7); I.jump = d < 2 && dy < 0 && !(p.mv && p.mv.pj); }
+  }
+  /** Something breakable is in the way: hit it. */
+  clearWay(foe, D) { const p = this.p, w = this.w, C = w.map.checks, c = C[Math.min(p.cp, C.length - 1)], dx = c.x - p.pos.x, dz = c.z - p.pos.z, d = Math.hypot(dx, dz) || 1, h = w.ray({ x: p.pos.x, y: p.pos.y + 1, z: p.pos.z }, { x: dx / d, y: 0, z: dz / d }, 6, G.qStatic); if (!h || !h.o.block || h.o.block.lock || h.d > d) return false; const near = h.d < 3; if (!near && !p.specs.some((s, i) => s.style === 'ranged' && p.cd[i] <= 0)) return false; const yaw = p.aimYaw; p.aimYaw = Math.atan2(dx, dz); p.aimPitch = 0; if (this.use(near ? ['melee', 'ranged'] : ['ranged'], D)) return true; p.aimYaw = yaw; return false; }
   straight() { if (!this.path) return 0; const p = this.p, a = Math.atan2(this.path[this.k].x - p.pos.x, this.path[this.k].z - p.pos.z); let d = 0, x = p.pos.x, z = p.pos.z; for (let i = this.k; i < this.path.length; i++) { const n = this.path[i]; if (n.ty || Math.abs(wrap(Math.atan2(n.x - p.pos.x, n.z - p.pos.z) - a)) > 0.3) break; d += Math.hypot(n.x - x, n.z - z); x = n.x; z = n.z; } return d; }
   use(styles, D) {
     const p = this.p, c = []; p.specs.forEach((s, i) => { if (p.cd[i] <= 0 && ['press', 'charge', 'toggle'].includes(s.trigger) && styles.includes(s.style) && !(s.trigger === 'toggle' && p.toggled && p.toggled[i])) { if (s.moves.length && s.style !== 'move') { const a = fwd(p.aimYaw); if (!this.safe(a.x * 3, a.z * 3)) return; } c.push([styles.indexOf(s.style), i, s]); } }); if (!c.length) return false; c.sort((a, b) => a[0] - b[0]); const [, i, s] = c[0];

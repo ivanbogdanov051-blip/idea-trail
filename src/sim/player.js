@@ -7,6 +7,7 @@ import { castStart, castEnd, endInstance, MOVE } from './abilities.js';
 import { ST_TIME } from './world.js';
 import { JUMP_V, RUN } from './nav.js';
 import { MOVES, POSES, TRACKS, stepPath } from './pack-acts.js';
+import { TRIPS, stepTrip, endTrip, perkSpeed, perkStep, perkJump, remember } from './travel.js';
 
 const a = V(), b = V(), c = V(), DOWN = { x: 0, y: -1, z: 0 }, ID = { x: 0, y: 0, z: 0, w: 1 };
 export class Player {
@@ -25,12 +26,12 @@ export class Player {
   eye(out = V()) { return out.copy(this.pos).setY(this.pos.y + 1.5 * this.scale); }
   spawnAt(pos, yaw) {
     if (this.rag) { this.rag.free(); this.rag = null; }
-    this.pos.copy(pos); this.vel.set(0, 0, 0); this.yaw = this.aimYaw = yaw; this.aimPitch = 0; this.hp = this.max; this.koed = false; this.out = false; this.st = {}; this.safe = 1.6; this.mv = null; this.charging = null; this.inst.length = 0; this.dot = 0; this.scale = 1; this.guard = 100; this.blk = null; this.lad = null; this.buf.length = 0; this.getup = 0;
+    this.pos.copy(pos); this.vel.set(0, 0, 0); this.yaw = this.aimYaw = yaw; this.aimPitch = 0; this.hp = this.max; this.koed = false; this.out = false; this.st = {}; this.safe = 1.6; this.mv = null; this.charging = null; this.inst.length = 0; this.dot = 0; this.perk = null; this.hist = []; this.mark = null; this.gearM = null; this.run = 0; this.scale = 1; this.guard = 100; this.blk = null; this.lad = null; this.buf.length = 0; this.getup = 0;
     this.body.setEnabled(true); this.col.setEnabled(true); this.body.setTranslation({ x: pos.x, y: pos.y + 1.05, z: pos.z }, true); if (this.controlled) this.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
     this.w.fx.spawn(this); this.started = false;
   }
   /** Swap the whole set of abilities in the middle of a round. */
-  setSpecs(L) { for (const i of this.inst) endInstance(this.w, this, i); this.inst.length = 0; this.stopMove(); this.charging = null; this.beam = null; this.toggled = {}; this.specs = L; this.cd = L.map(() => 0); this.passT = L.map((_, k) => 1 + k * 0.4); this.prevAb.length = 0; this.in.ab.length = 0; }
+  setSpecs(L) { for (const i of this.inst) endInstance(this.w, this, i); this.inst.length = 0; this.stopMove(); this.perk = null; this.charging = null; this.beam = null; this.toggled = {}; this.specs = L; this.cd = L.map(() => 0); this.passT = L.map((_, k) => 1 + k * 0.4); this.prevAb.length = 0; this.in.ab.length = 0; }
   /** Raise or drop the guard. Raising it just before a hit is a perfect block. */
   setBlock(on) { if (on && !this.blk) this.blk = { t: 0, fresh: this.w.time - this.offT > 0.55 }; else if (!on && this.blk) { this.blk = null; this.offT = this.w.time; } }
   play(n, d = 0.5, x) { if (this.quiet) return; this.anim = { n, t: 0, d, ...x }; }
@@ -63,9 +64,9 @@ export class Player {
     r.pose(); this.fromPose = this.skel.bones.map((x) => x.quaternion.clone()); this.fromHip = this.skel.bones[0].position.clone(); this.getup = 0.55;
     r.free(); this.rag = null; this.col.setEnabled(true); this.body.setTranslation({ x: this.pos.x, y: this.pos.y + 1.05, z: this.pos.z }, true); this.ground = false; this.safe = Math.max(this.safe, 0.35);
   }
-  stopMove() { if (this.mv) { const m = this.mv; this.mv = null; if (m.inst) endInstance(this.w, this, m.inst, true); } }
+  stopMove() { if (this.mv) { const m = this.mv; this.mv = null; if (m.type === 'trip') endTrip(this, m); if (m.inst) endInstance(this.w, this, m.inst, true); } }
   trigger(ev, at) { if (!this.controlled || this.hp <= 0) return; this.specs.forEach((s, i) => { if (s.trigger === ev && this.cd[i] <= 0) castStart(this.w, this, i, true, at); }); }
-  mvAnim(m, d, s) { if (m.startsWith('path:')) { const M = MOVES.get(m.slice(5)); if (!M) return; const q = POSES[M.pose], T = TRACKS[M.path]; this.tw = q ? { ax: q[0], n: q[1], t: 0, d: Math.max(0.3, d) } : null; this.w.fx.move(this, T[0][3] > 5 ? 'leap' : 'dash', d, s); this.play(T[0][3] > 5 ? 'leap' : M.pose === 'layout' ? 'fly' : 'dash', Math.max(0.35, d)); return; } this.tw = null; this.w.fx.move(this, m, d, s); this.play({ dash: 'dash', leap: 'leap', roll: 'roll', slam: 'slam', spin: 'spin', slide: 'slide', blink: 'cast', fly: 'fly', dance: 'dance', grapple: 'grapple', slamhit: 'land' }[m] || 'idle', d || 0.4); }
+  mvAnim(m, d, s) { if (m.startsWith('trip:')) { const T = TRIPS[m.slice(5)]; if (!T) return; this.tw = null; this.w.fx.move(this, 'trip', d, s); this.play('leap', 0.4); return; } if (m.startsWith('path:')) { const M = MOVES.get(m.slice(5)); if (!M) return; const q = POSES[M.pose], T = TRACKS[M.path]; this.tw = q ? { ax: q[0], n: q[1], t: 0, d: Math.max(0.3, d) } : null; this.w.fx.move(this, T[0][3] > 5 ? 'leap' : 'dash', d, s); this.play(T[0][3] > 5 ? 'leap' : M.pose === 'layout' ? 'fly' : 'dash', Math.max(0.35, d)); return; } this.tw = null; this.w.fx.move(this, m, d, s); this.play({ dash: 'dash', leap: 'leap', roll: 'roll', slam: 'slam', spin: 'spin', slide: 'slide', blink: 'cast', fly: 'fly', dance: 'dance', grapple: 'grapple', slamhit: 'land' }[m] || 'idle', d || 0.4); }
 
   step(dt) {
     for (const k in this.st) if ((this.st[k] -= dt) <= 0) { delete this.st[k]; if (k === 'giant') this.big = 0; if (k === 'freeze') this.w.fx.thaw(this); }
@@ -97,12 +98,13 @@ export class Player {
     const hit = this.jg > 0 ? null : w.phys.castShape({ x: this.pos.x, y: this.pos.y + 1, z: this.pos.z }, ID, DOWN, this.ball, 0, 1.6, true, undefined, G.qStatic);
     if (hit) { gy = this.pos.y + 1 - hit.time_of_impact - 0.24; on = w.owner.get(hit.collider.handle); const r = w.ray({ x: this.pos.x, y: this.pos.y + 0.7, z: this.pos.z }, DOWN, 1.5, G.qStatic); nrm = r && r.o === on ? r.n : null; }
     const snap = was ? 0.38 : 0.06, wasV = this.vel.y; this.ground = !!hit && gy > this.pos.y - snap && (!nrm || nrm.y > 0.55) && (was || this.vel.y < 1.5);
-    this.on = this.on || []; this.floor = this.ground ? on : null;
-    const blk = this.ground && on && on.block, slip = (blk && blk.mat === 'ice' ? 1 : 0) || (this.st.slip ? 1 : 0);
+    this.nrm = nrm; this.on = this.on || []; this.floor = this.ground ? on : null;
+    const blk = this.ground && on && on.block, slip = (blk && (blk.mat === 'ice' || blk.mat === 'snow' && this.mount && this.mount.arch === 'sled') ? 1 : 0) || (this.st.slip ? 1 : 0);
     if (this.ground && on && on.mover) { w.moverVel(on.mover, a.set(this.pos.x, gy, this.pos.z), dt, plat); this.plat = this.plat || V(); this.plat.copy(plat); } else if (this.plat && !this.ground) { if (was) { this.vel.x += this.plat.x; this.vel.z += this.plat.z; } this.plat = null; }
     if (this.ground) { if (!was) { this.land(wasV); } this.coy = 0.11; this.air = 0; } else { this.coy -= dt; this.air += dt; }
     // speed
     const ride = this.mount; let sp = RUN * (this.st.slow ? 0.55 : 1) * (this.st.speed ? 1.55 : 1) * (this.st.shrink ? 0.85 : 1) * (this.scale > 1.3 ? 1.12 : 1) * (ride ? ride.speed : 1) * (this.charging ? 0.75 : 1) * (this.blk ? 0.48 : 1);
+    if (this.perk) sp *= perkSpeed(this, ix, iz, il, dt); remember(this, dt);
     if (this.w.mode && this.w.mode.speedOf) sp *= this.w.mode.speedOf(this);
     const h = Math.hypot(this.vel.x, this.vel.z); let acc = this.ground ? (slip ? 17 : ride ? 34 : 75) : ride ? 20 : 30; if (this.kbT > 0) acc *= 0.12;
     const tx = ix * sp, tz = iz * sp;
@@ -115,13 +117,14 @@ export class Player {
     if (I.jump && !this.pj) this.jb = 0.13; this.pj = I.jump; if (this.jb > 0) this.jb -= dt;
     if (blk && blk.role === 'bounce' && this.ground) { this.vel.y = blk.pow || 17; this.ground = false; this.jg = 0.2; w.fx.bounce(this, blk); this.play('leap', 0.7); }
     else if (blk && blk.role === 'boost') { this.vel.x = damp(this.vel.x, blk.dir[0] * blk.pow, 9, dt); this.vel.z = damp(this.vel.z, blk.dir[2] * blk.pow, 9, dt); if (w.fx.boost) w.fx.boost(this); }
-    if (this.jb > 0 && this.coy > 0 && !rooted && !this.mv) { this.vel.y = JUMP_V * (ride ? 1.02 : 1) * (this.superJump || 1) + Math.max(0, plat.y); this.vel.x += plat.x; this.vel.z += plat.z; this.ground = false; this.coy = 0; this.jb = 0; this.jg = 0.16; w.fx.jump(this); w.send({ t: 'jp', p: this.id }); this.trigger('jump'); }
+    if (this.jb > 0 && this.coy > 0 && !rooted && !this.mv) { this.vel.y = JUMP_V * (ride ? 1.02 : 1) * (this.superJump || 1) * (this.perk ? perkJump(this) : 1) + Math.max(0, plat.y); this.vel.x += plat.x; this.vel.z += plat.z; this.ground = false; this.coy = 0; this.jb = 0; this.jg = 0.16; w.fx.jump(this); w.send({ t: 'jp', p: this.id }); this.trigger('jump'); }
     if (!this.ground && ride && ride.fly && I.jump && this.vel.y < 5) { this.vel.y = damp(this.vel.y, 5.5, 5, dt); }
     // grab ledges
     if (!this.ground && !this.mv && il > 0.3 && this.vel.y < 4.5 && !this.climb) { const L = Math.hypot(ix, iz), dx = ix / L, dz = iz / L, f = w.ray({ x: this.pos.x, y: this.pos.y + 0.75, z: this.pos.z }, { x: dx, y: 0, z: dz }, 0.75, G.qStatic) || w.ray({ x: this.pos.x, y: this.pos.y + 0.15, z: this.pos.z }, { x: dx, y: 0, z: dz }, 0.75, G.qStatic);
       if (f && Math.abs(f.n.y) < 0.4) { const px = this.pos.x + dx * (f.d + 0.32), pz = this.pos.z + dz * (f.d + 0.32), g = w.ray({ x: px, y: this.pos.y + 1.95, z: pz }, DOWN, 1.75, G.qStatic); if (g && g.d > 0.02 && g.n.y > 0.7 && !w.ray({ x: this.pos.x, y: this.pos.y + 1.1, z: this.pos.z }, { x: 0, y: 1, z: 0 }, Math.max(0.1, 2.35 - g.d), G.qStatic)) { this.climb = { t: 0, y: this.pos.y + 1.95 - g.d, x: dx, z: dz }; this.play('climb', 0.42); } } }
     if (this.climb) { const k = this.climb; k.t += dt; if (this.pos.y < k.y + 0.02 && k.t < 0.6) { this.vel.set(k.x * 0.6, 6.4, k.z * 0.6); grav = 0; } else { this.vel.set(k.x * 4.2, 1.2, k.z * 4.2); if (k.t > 0.5 || this.pos.y >= k.y) { if ((k.o = (k.o || 0) + dt) > 0.12) this.climb = null; } } this.ground = false; }
     grav = this.ladder(ix, iz, il, dt, grav);
+    if (this.perk) grav = perkStep(this, ix, iz, il, dt, grav);
     if (this.mv) { this.climb = null; grav = this.stepMove(dt, grav); }
     if (this.st.freeze) { this.vel.x *= 0.9; this.vel.z *= 0.9; }
     // write to physics
@@ -170,6 +173,7 @@ export class Player {
       case 'slam': if (m.t > 0.3) { this.vel.y = -34; this.vel.x *= 0.9; this.vel.z *= 0.9; } else m.lift = 1; break;
       case 'grapple': { a.copy(m.to).sub(this.pos); a.y -= 0.8; const d = a.length(); if (d < 1.7 || m.t > 0.15 && this.body.linvel() && Math.hypot(this.body.linvel().x, this.body.linvel().y, this.body.linvel().z) < 1.5) { this.vel.y = Math.max(this.vel.y * 0.3, 8 * m.pow); m.t = m.dur; } else { this.vel.copy(a.multiplyScalar(m.sp / d)); m.lift = 1; grav = 0; } break; }
       case 'path': grav = stepPath(this, m, dt, grav); break;
+      case 'trip': grav = stepTrip(this, m, dt, grav); break;
       case 'dance': this.vel.x *= 0.9; this.vel.z *= 0.9; break;
     }
     if (m.t >= m.dur && m.type !== 'slam' && (m.type !== 'leap' || m.t > 4)) { if (m.type === 'dash' || m.type === 'path') { this.vel.x *= 0.45; this.vel.z *= 0.45; this.vel.y *= 0.4; } this.stopMove(); } else if (m.type === 'slam' && m.t > 2.4) this.stopMove();

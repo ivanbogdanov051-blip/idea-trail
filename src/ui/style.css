@@ -95,5 +95,5 @@ body.touch .foot .abs .ab:not(.ps){display:none}body.touch .foot{bottom:calc(10p
 @media (max-height:480px) and (orientation:landscape){.menu>.row{position:absolute;top:calc(8px + var(--st));right:10px}.menu .cw>span{display:none}}
 @media (max-width:760px) and (orientation:portrait){.fz .acts{position:sticky;bottom:0;background:var(--sign);padding:6px 0;z-index:1}}
 
-@media (max-width:760px) and (orientation:portrait){.tabs{display:grid;grid-template-columns:repeat(3,1fr);overflow:visible}.tabs button{padding:9px 4px}.lib input{order:3;flex-basis:55%}.lib select{order:4;flex:1 1 35%}.lib .bar .btn{margin-right:auto}}
+@media (max-width:760px) and (orientation:portrait){.tabs{flex-wrap:wrap;overflow:visible}.tabs button{flex:1 1 auto;padding:9px 10px}.lib input{order:3;flex-basis:55%}.lib select{order:4;flex:1 1 35%}.lib .bar .btn{margin-right:auto}}
 @media (max-height:480px) and (orientation:landscape){.tabs{order:0;flex:1 1 0}.tabs button{padding:7px 11px;font-size:17px}.lib .bar{flex-wrap:nowrap;gap:8px}.lib input{flex:0 1 150px}.lib .bar span{display:none}.lib input,.lib select{padding:7px 10px;font-size:17px}.ls{padding-top:8px}.ls button{min-height:50px}.try .btn{font-size:17px;padding:7px 12px}}

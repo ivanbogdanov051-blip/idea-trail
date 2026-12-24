@@ -1,7 +1,7 @@
 // Procedural winter maps. Everything solid is a block, so everything (except bedrock) can be smashed and grows back.
 import * as THREE from 'three';
 import { rng, V, clamp } from './util.js';
-const qy = (yaw, pitch = 0, roll = 0) => { const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, yaw, roll, 'YXZ')); return [q.x, q.y, q.z, q.w]; };
+export const qy = (yaw, pitch = 0, roll = 0) => { const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, yaw, roll, 'YXZ')); return [q.x, q.y, q.z, q.w]; };
 export class Builder {
   constructor(seed, o) { this.r = rng(seed); this.m = { seed, blocks: [], movers: [], spawns: [], goals: [], checks: [], lamps: [], strings: [], signs: [], killY: -9, water: -8, theme: 'night', rebuild: 9, ...o }; }
   /** Box by centre x/z and bottom y. */

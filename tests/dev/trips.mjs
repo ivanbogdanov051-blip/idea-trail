@@ -1,0 +1,5 @@
+// A picture of every way to travel, seen from the side: node trips.mjs outDir part parts
+import { open } from './shot.mjs'; import { TRAVELS } from '../../src/forge/pack/index.js';
+const [out, part = 0, parts = 1, only, near = 1, wait = 26] = process.argv.slice(2); process.env.OUT = `${out}`; const seen = new Set(), L = [...TRAVELS].filter(([, t]) => !seen.has(t.tid) && (!only || only.split(',').includes(t.tid)) && seen.add(t.tid)).filter((_, i) => i % parts === +part); const { b, p } = await open({ w: 480, h: 300 });
+for (const [n, t] of L) { const r = await p.evaluate(([text, near, wait]) => { T.lab([text], 1); const q = T.p, d = T.w.players[1], st = T.st; T.step(30); q.in = { x: 0, z: 0, jump: false, punch: false, ab: [true] }; st.free = (c) => { c.position.set(q.pos.x + 5.5 * near, q.pos.y + 1 + 1.2 * near, q.pos.z + 2.5 * near); c.lookAt(q.pos.x, q.pos.y + 1, q.pos.z); }; T.step(2); q.in.ab = [false]; q.in.z = -1; T.step(wait); T.draw(); st.free = null; return T.errs.splice(0); }, [n.replace(/_/g, ' '), +near, +wait]); await p.screenshot({ path: `${out}/${t.tid}.png` }); console.log(t.tid, n, r.join()); }
+await b.close();

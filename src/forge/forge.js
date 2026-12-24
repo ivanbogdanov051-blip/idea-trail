@@ -5,15 +5,17 @@ import { ALL_IDEAS } from './ideas.js';
 import { ELEMENTS } from './elements.js';
 import { COLOURS, ALSO_COLOUR, BUILD_WORDS, builds, clauses, wording } from './extras.js';
 import { BUILD_INFO } from './builds-info.js';
-import { PACK, teach, title, NEW_BUILDS, WRECKS, SPELLS, MOVES, TRAITS } from './pack/index.js';
+import { PACK, teach, title, NEW_BUILDS, WRECKS, SPELLS, MOVES, TRAVELS, TRAITS } from './pack/index.js';
 import { HITS, trackTime } from '../sim/pack-acts.js';
+import { TRIPS, tripTime } from '../sim/travel.js';
+import { TRAVEL_WORDS } from './travel-words.js';
 export { ELEMENTS };
 
 // Characters people name when they mean a power.
 const HEROES = [['mov', { m: 'fly' }, 'superman supergirl superhero ironman iron_man peter_pan astronaut'], ['mov', { m: 'dash' }, 'the_flash speedster sonic roadrunner'], ['wpn', { arch: 'hammer', a: 'smash', el: 'lightning' }, 'thor mjolnir'], ['act', { act: 'giant' }, 'hulk godzilla'], ['act', { act: 'spray', el: 'ice' }, 'elsa frozone ice_king'], ['act', { act: 'spray', el: 'fire' }, 'charizard'], ['act', { act: 'chain', el: 'lightning' }, 'pikachu zeus'], ['wpn', { arch: 'claws', a: 'claw' }, 'wolverine'], ['wpn', { arch: 'saber', a: 'slash' }, 'jedi sith darth_vader'], ['wpn', { arch: 'trident', a: 'thrust', el: 'water' }, 'poseidon aquaman'], ['act', { act: 'invis' }, 'ninja_vanish batman'], ['cre', { arch: 'snowman' }, 'frosty olaf']];
 export const LEX = new Map();
 const PRE = BUILD_WORDS.map(([form, w]) => ['act', { act: 'build', form }, w]);
-for (const [c, p, words] of [...HEROES, ...PRE, ...COLOURS, ...ITEMS, ...ACTIONS]) {
+for (const [c, p, words] of [...HEROES, ...TRAVEL_WORDS, ...PRE, ...COLOURS, ...ITEMS, ...ACTIONS]) {
   for (const raw of words.trim().split(/\s+/)) {
     const [k, s] = raw.toLowerCase().split('*');
     if (LEX.has(k)) { const o = LEX.get(k); if (o.act === 'build' && !o.alt && ['obj', 'veh', 'cre'].includes(c)) o.alt = { c, ...p, w: k }; continue; }
@@ -174,7 +176,7 @@ export function tokenize(text) {
 
 const DMG = { melee: 21, proj: 19, beam: 30, spray: 26, chain: 18, nova: 21, strike: 30, spikes: 21, zone: 6, tornado: 20, wave: 22, trap: 28, summon: 7, orbit: 9, build: 9, wreck: 25, rite: 26, ride: 14, aura: 6, trail: 7, push: 8, pull: 8, grapple: 8 };
 const COST = { melee: 0.6, proj: 1.1, beam: 3.4, spray: 2.8, chain: 1.8, nova: 2.4, strike: 3.6, spikes: 2.6, zone: 3.2, tornado: 3.2, wave: 2.4, wall: 2.6, build: 3.4, wreck: 3.1, rite: 2.7, trap: 2, summon: 5, clone: 4.5, shield: 5, heal: 6, grapple: 1.4, pull: 2, push: 1.8, orbit: 4, trail: 1, aura: 3.4, giant: 7, invis: 6, power: 6, ride: 5, dance: 2 };
-const MCOST = { dash: 1.3, leap: 1.4, blink: 2.2, fly: 3.5, roll: 1, spin: 1.2, slam: 1.8, speed: 4, slide: 1.2, path: 1.3 };
+const MCOST = { dash: 1.3, leap: 1.4, blink: 2.2, fly: 3.5, roll: 1, spin: 1.2, slam: 1.8, speed: 4, slide: 1.2, path: 1.3, trip: 3 };
 const BUILD_LIFT = new Set(['tower', 'pillar', 'platform', 'pyramid', 'slide', ...[...NEW_BUILDS].filter(([, b]) => b.lift).map(([k]) => k)]), BUILD_LIFE = { cage: 3.4, dome: 11, house: 14, castle: 15, ladder: 18, trampoline: 18, bridge: 16, tower: 15, path: 7 }, BCOST = { ladder: 0.5, trampoline: 0.6, boost: 0.7, bridge: 0.8, ramp: 0.7, stairs: 0.8, steps: 0.8, platform: 0.8, pillar: 0.9, spiral: 0.9, castle: 1.4, maze: 1.3, cage: 1.3 };
 export const AREA_KINDS = new Set(['spikes', 'nova', 'zone', 'wave', 'wall', 'strike', 'tornado', 'wreck']);
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -347,9 +349,11 @@ function build(text) {
   for (const h of heads.filter((x) => x.c === 'mov')) {
     if (h.t.m === 'spin' && (nounHeads.some((n) => n.c === 'wpn') || verbs.some((v) => v.c === 'atk'))) { spinHint = true; continue; }
     if (h.t.m === 'fly' && moves.length && (h.when === 'during' || during)) { moves[0].hang = 1; continue; }
-    if (moves.some((m) => m.m === h.t.m && m.pid === h.t.pid) || moves.length >= 2) continue;
+    if (moves.some((m) => m.m === h.t.m && m.pid === h.t.pid && m.tid === h.t.tid) || moves.length >= 2) continue;
     if (h.t.m === 'slide' && riding) continue;
-    moves.push({ m: h.t.m, ...(h.t.pid ? { pid: h.t.pid } : {}), pow: clamp((h.s && h.s > 1 ? 1.2 : 1) * (h.v || 1) ** 0.4 * (h.r || 1) ** 0.6 * (h.t.m === 'leap' && high ? 1.35 : 1) * boost, 0.7, 1.8), dir: has('tgt', (t) => t.g === 'back' && (/^(backwards?|backstep|retreat|escape|run_away|flee|disengage)$/.test(t.w) || t.w === 'back' && (t.at === h.t.to + 1 || t.to === h.t.at - 1))) ? -1 : 1, ...(h.t.m === 'blink' && /behind\s+(them|him|her|someone|enem|people|my enem|the enem|an enem|foe|player|everyone)/i.test(text) ? { behind: 1 } : {}) });
+    if (['fly', 'leap'].includes(h.t.m) && moves.length === 1 && moves[0].tid && (h.t.at - moves[0].at < 3 || h.t.m === 'leap' && ['pogo', 'moon', 'airjump'].includes(moves[0].tid))) continue; // "jetpack flight" is one thing
+    if (h.t.tid && moves.length === 1 && ['fly', 'blink', 'leap', 'slide', 'speed', 'roll', 'dash'].includes(moves[0].m) && !moves[0].pid && h.t.at - moves[0].at < 3 && !/\b(then|and|after)\b/i.test(text)) moves.pop();
+    moves.push({ m: h.t.m, ...(h.t.pid ? { pid: h.t.pid } : {}), ...(h.t.tid ? { tid: h.t.tid, ...(h.t.look ? { look: h.t.look } : {}), ...(h.t.tune ? { tune: h.t.tune } : {}) } : {}), at: h.t.at, pow: clamp((h.s && h.s > 1 ? 1.2 : 1) * (h.v || 1) ** 0.4 * (h.r || 1) ** 0.6 * (h.t.m === 'leap' && high ? 1.35 : 1) * boost, 0.7, 1.8), dir: has('tgt', (t) => t.g === 'back' && (/^(backwards?|backstep|retreat|escape|run_away|flee|disengage)$/.test(t.w) || t.w === 'back' && (t.at === h.t.to + 1 || t.to === h.t.at - 1))) ? -1 : 1, ...(h.t.m === 'blink' && /behind\s+(them|him|her|someone|enem|people|my enem|the enem|an enem|foe|player|everyone)/i.test(text) ? { behind: 1 } : {}) });
   }
   if (during && moves.length === 2 && moves[1].m === 'fly') { moves.pop(); moves[0].hang = 1; }
 
@@ -502,7 +506,7 @@ function build(text) {
     add(a, v);
   }
   // a named move brings its own hit, unless you say what to hit with
-  for (const h of heads.filter((x) => x.t.pid && x.t.m === 'path' && moves.some((m) => m.pid === x.t.pid))) { const M = MOVES.get(h.t.pid), [k, x, at] = HITS[M.hit] || []; if (!k || acts.some((a) => a.when !== 'after' && !['trail', 'aura'].includes(a.k) && h.i < 1e9 && !a.own)) continue; const a = add(k, { ...h, s: undefined, r: undefined, when: null, t: { w: h.t.w, arch: M.arch, el: h.t.el } }, { ...x }); if (a) { a.own = 1; a.at = at; if (a.arch === undefined) delete a.word; if (k === 'proj' && !a.arch) a.arch = 'orb'; } }
+  for (const h of heads.filter((x) => x.t.pid && ['path', 'trip'].includes(x.t.m) && moves.some((m) => m.pid === x.t.pid))) { const M = MOVES.get(h.t.pid) || TRAVELS.get(h.t.pid), [k, x, at] = HITS[M.hit] || []; if (!k || acts.some((a) => a.when !== 'after' && !['trail', 'aura'].includes(a.k) && h.i < 1e9 && !a.own)) continue; const a = add(k, { ...h, s: undefined, r: undefined, when: null, t: { w: h.t.w, arch: M.arch, el: h.t.el } }, { ...x }); if (a) { a.own = 1; a.at = at; if (a.arch === undefined) delete a.word; if (k === 'proj' && !a.arch) a.arch = 'orb'; } }
   // 6. nothing concrete: build from the elements and effects alone
   if (!acts.length && !moves.length && !el && !st && spdG > 1 && !heads.length) moves.push({ m: 'speed', pow: 1, dir: 1 });
   if (!acts.length && !moves.length) {
@@ -525,13 +529,13 @@ function build(text) {
   for (const a of acts) {
     const w = a.when; a.when = 'start';
     if (['trail', 'aura', 'orbit', 'ride', 'shield', 'power', 'giant', 'invis'].includes(a.k)) a.when = 'during';
-    else if (mv && ['leap', 'dash', 'fly', 'slam', 'roll', 'slide', 'spin', 'blink', 'path'].includes(mv.m)) {
+    else if (mv && ['leap', 'dash', 'fly', 'slam', 'roll', 'slide', 'spin', 'blink', 'path', 'trip'].includes(mv.m)) {
       if (w === 'after' || mod('land') || (AREA_KINDS.has(a.k) && a.k !== 'strike' && a.k !== 'wave' && w !== 'during') || mv.m === 'slam' && a.k !== 'proj') a.when = 'end';
-      else if (['proj', 'strike', 'beam', 'spray', 'chain', 'trap', 'nova'].includes(a.k) && mv.m !== 'blink' && (w === 'during' || during || mv.m === 'fly' || mv.m === 'leap')) a.when = 'during';
+      else if (['proj', 'strike', 'beam', 'spray', 'chain', 'trap', 'nova'].includes(a.k) && mv.m !== 'blink' && (w === 'during' || during || mv.m === 'fly' || mv.m === 'leap' || mv.m === 'trip' && !TRIPS[mv.tid].quick && !TRIPS[mv.tid].brief)) a.when = 'during';
       if (mv.m === 'blink' && a.k !== 'trail') a.when = 'end';
     } else if (w === 'after' && acts.length > 1 && a !== acts[0]) a.when = 'end';
   }
-  for (const a of acts) if (a.own) { const T = trackTime(moves[0].pid || ''); a.when = a.at >= 1 ? 'end' : 'during'; if (a.at > 0 && a.at < 1) a.wait0 = +(a.at * T).toFixed(2); delete a.own; delete a.at; }
+  for (const a of acts) if (a.own) { const T = moves[0].tid ? tripTime(moves[0]) : trackTime(moves[0].pid || ''); a.when = a.at >= 1 ? 'end' : 'during'; if (a.at > 0 && a.at < 1) a.wait0 = +(a.at * T).toFixed(2); delete a.own; delete a.at; }
   for (const a of acts) if (a.k === 'build') { if (a.form === 'path') a.when = 'during'; else if (mv && ['leap', 'fly'].includes(mv.m) && ['platform', 'bridge', 'steps', 'pillar'].includes(a.form)) { a.when = 'start'; a.wait = 0.5; } }
   // 8. trigger
   if (trg === 'press' && wantCharge && acts.some((a) => ['melee', 'proj', 'nova', 'wave', 'strike', 'spikes', 'chain', 'push', 'tornado', 'zone'].includes(a.k) || ['beam', 'spray'].includes(a.k) && /\bcharg/i.test(text)) ) trg = 'charge';
@@ -546,7 +550,7 @@ function build(text) {
   const crit = mod('crit') ? 1.35 : 1, weak = mod('weak') ? 0.6 : 1, noDmg = mod('noDmg') ? 0 : 1;
   const dmgActs = acts.filter((a) => DMG[a.k]).length, share = 1 / Math.sqrt(Math.max(1, dmgActs));
   const passive = trg === 'passive' || trg === 'toggle';
-  let cost = moves.reduce((s, m) => s + MCOST[m.m] * (0.6 + 0.4 * m.pow), 0);
+  let cost = moves.reduce((s, m) => s + (m.tid ? TRIPS[m.tid].cost : MCOST[m.m]) * (0.6 + 0.4 * m.pow), 0);
   for (const a of acts) {
     a.s = clamp(a.s || 1, 0.5, 2.6); a.v = clamp(a.v || 1, 0.5, 1.8); a.r = clamp(a.r || 1, 0.6, 1.7);
     if (a.els && (!MULTI.has(a.k) || a.els.length < 2)) delete a.els;
@@ -577,7 +581,7 @@ function build(text) {
   if (trg === 'charge') cd *= 0.85;
   let dur = clamp(tim('dur') || (acts.some((a) => a.k === 'ride') ? 8 : 6), 1, 12);
   if (['hurt', 'jump', 'onhit', 'kill', 'low', 'block'].includes(trg)) cd = Math.max(cd, 2.5);
-  const spec = { v: 1, text: String(text).slice(0, 240), trigger: trg, every, dur, cd: +cd.toFixed(1), el: el || (acts[0] || {}).el || 'phys', col, key: (find('key') || {}).key || null, moves: moves.map((m) => ({ ...m, pow: +m.pow.toFixed(2) })), acts };
+  const spec = { v: 1, text: String(text).slice(0, 240), trigger: trg, every, dur, cd: +cd.toFixed(1), el: el || (acts[0] || {}).el || 'phys', col, key: (find('key') || {}).key || null, moves: moves.map((m) => ({ ...m, at: undefined, pow: +m.pow.toFixed(2) })), acts };
   spec.name = nameOf(spec, heads, T);
   for (const a of acts) { const E = ELEMENTS[a.el]; if (!E.base) continue; a.xe = a.el; a.el = E.base; a.tr = E.tr; if (a.pc === undefined) { a.pc = E.col; a.pc2 = E.col2; } } if (ELEMENTS[spec.el].base) { spec.xe = spec.el; spec.el = ELEMENTS[spec.el].base; }
   spec.style = acts.some((a) => a.k === 'melee') ? 'melee' : acts.some((a) => ['proj', 'beam', 'spray', 'chain', 'strike', 'wave', 'spikes', 'wreck', 'rite'].includes(a.k) || a.k === 'build' && ['cage', 'maze'].includes(a.form)) ? 'ranged' : moves.length || acts.some((a) => a.k === 'grapple' || a.k === 'ride') ? 'move' : 'support';
@@ -590,11 +594,11 @@ const KNOUN = { wreck: 'Wreck', rite: 'Spell', build: 'Build', melee: 'Strike', 
 const MNOUN = { dash: 'Dash', leap: 'Leap', blink: 'Blink', fly: 'Flight', roll: 'Roll', spin: 'Spin', slam: 'Slam', speed: 'Sprint', slide: 'Slide' };
 function nameOf(spec, heads) {
   const a = spec.acts[0], hue = colName(spec.acts.find((x) => x.pc !== undefined)), noun = heads.find((h) => ['wpn', 'obj', 'veh', 'cre'].includes(h.c)), own = [...new Set(spec.acts.filter((x) => x.dmg && x.el !== 'phys').map((x) => x.el))], mix = (spec.acts.find((x) => x.els) || {}).els || (own.length > 1 ? own : null), adj = mix ? mix.length === 2 ? FUSE[[...mix].sort().join('+')] || ELEMENTS[mix[0]].adj + ' ' + ELEMENTS[mix[1]].name : 'Elemental' : ELEMENTS[spec.el].adj, FL = { punch: 'Fist', kick: 'Kick', stab: 'Stab', claw: 'Claw' };
-  const parts = hue ? [cap(hue)] : [], pre = a && (WRECKS.get(a.pid) || SPELLS.get(a.pid)) || spec.moves[0] && spec.moves[0].pid && MOVES.get(spec.moves[0].pid); if (pre) { const own = a && a.pid || spec.moves[0].pid, el = ELEMENTS[a && a.el !== pre.el && a.el !== 'phys' && !(pre.el === undefined && a.el === 'arcane') ? a.el : 'phys'].adj; return [...parts, ...(el && !title(own).includes(el) ? [el] : []), title(own)].join(' ').slice(0, 34); }
+  const parts = hue ? [cap(hue)] : [], pre = a && (WRECKS.get(a.pid) || SPELLS.get(a.pid)) || spec.moves[0] && spec.moves[0].pid && (MOVES.get(spec.moves[0].pid) || TRAVELS.get(spec.moves[0].pid)); if (pre) { const own = a && a.pid || spec.moves[0].pid, el = ELEMENTS[a && a.el !== pre.el && a.el !== 'phys' && !(pre.el === undefined && a.el === 'arcane') ? a.el : 'phys'].adj; return [...parts, ...(el && !title(own).includes(el) ? [el] : []), title(own)].join(' ').slice(0, 34); }
   let base = a && a.k === 'build' ? cap(BUILD_INFO[a.form] || title(a.form)) : noun ? cap(noun.t.w).replace(a && a.k === 'proj' && a.n >= 10 && !/ss$/.test(noun.t.w) ? /s$/ : /$^/, '') : a ? a.flurry ? FL[a.style] || 'Blade' : a.k === 'spikes' && a.form === 'under' ? 'Eruption' : KNOUN[a.k] : '';
   if (mix && adj) parts.push(adj); else if (adj && !base.toLowerCase().includes(ELEMENTS[spec.el].name.toLowerCase()) && !base.toLowerCase().includes(adj.toLowerCase())) parts.push(adj);
   if (base && !(a && a.k === 'nova' && spec.moves[0]?.m === 'slam' && !noun)) parts.push(base);
-  if (spec.moves[0]) parts.push(MNOUN[spec.moves[0].m]);
+  if (spec.moves[0]) parts.push(spec.moves[0].tid ? TRIPS[spec.moves[0].tid].noun : MNOUN[spec.moves[0].m]);
   else if (noun && a && ['strike', 'orbit', 'wall', 'trap', 'beam', 'nova', 'wave'].includes(a.k)) parts.push(KNOUN[a.k]);
   if (a && (a.flurry > 5 || a.k === 'proj' && a.n >= 10 && !/barrage|gate/i.test(base))) parts.push('Barrage'); else if (a && a.flurry) parts.push('Combo'); else if (spec.acts.filter((x) => x.k === 'melee').length > 1) parts.push('Combo');
   return parts.slice(0, hue ? 5 : 4).join(' ').slice(0, 34) || 'Mystery Bolt';
@@ -643,7 +647,7 @@ const WRECK_SAY = (D, a, e) => { const [v, z] = TOOL_SAY[D.tool]; return `${v} $
 const PATH_SAY = { helix: 'in a spinning spiral', snake: 'in a snaking line', pinwheel: 'out in a pinwheel', halo: 'around you, then at the target', rain: 'raining down on the target', converge: 'closing in from every side', fountain: 'up and over like a fountain', curtain: 'in a wide row', sidesweep: 'sweeping in from the side', orbitin: 'circling closer and closer', loop: 'out and around in a loop', infinity: 'in a figure of eight', steps: 'in rising steps', vee: 'in a V', cross: 'in four directions', scissor: 'crossing from both sides', dive: 'up, then diving at the target', pillar: 'in a stack that falls over', bloom: 'opening like a flower', clock: 'turning like clock hands', mortar: 'in high arcs', weave: 'weaving past each other', comet: 'over your shoulder from the sky', swarm: 'in a wild swarm', spiralout: 'one by one in a spiral', gate: 'out of a floating ring', pendulum: 'swinging side to side', hop: 'hopping along the ground', geyser: 'up from under the target', star: 'tracing a star', box: 'tracing a square', whip: 'cracking around like a whip', tube: 'in a wide tube', lasso: 'as a lasso that tightens', yoyo: 'out and back like a yo-yo', crown: 'dropping like a crown', drill: 'in a tight drill', tide: 'in a rolling tide' }, END_SAY = { boom: ' that explode', pool: ', leaving a pool', spikes: ', ending in spikes', ring: ', ending in a blast', bolt: ', ending in a strike from above', hole: ', ending in a black hole', twister: ', ending in a tornado', wall: ', ending in a wall', cage: ', ending in a cage of spikes' };
 const SPELL_SAY = (D, a, e) => { const w = a.arch && a.arch !== 'orb' ? plain(a.arch) : 'bolt', b = D.end === 'boom'; return `sends ${a.n > 1 ? a.n : 'a'} ${e}${a.n > 1 ? many(w) : w}${b ? (a.n > 1 ? END_SAY.boom : ' that explodes') : ''} ${PATH_SAY[D.path]}${b ? '' : END_SAY[D.end] || ''}`; };
 const POSE_SAY = { flip: 'front flip', flip2: 'double front flip', flip3: 'triple front flip', back: 'backflip', back2: 'double backflip', twist: 'full twist', twist2: 'double twist', twist4: 'whirling spin', cart: 'cartwheel', cart2: 'double cartwheel', cartl: 'reverse cartwheel', cork: 'corkscrew', cork2: 'double corkscrew', barrel: 'barrel roll', layout: 'headfirst dive', hand: 'handspring', lean: 'hard lean' }, TRACK_SAY = { dart: 'darts forward', lunge: 'lunges', hop: 'hops forward', bound: 'bounds up and forward', vault: 'vaults over what is ahead', tower: 'shoots straight up', skim: 'skims along the ground', charge: 'charges a long way', zig: 'zigzags forward', zag: 'zigzags very fast', left: 'slips to the left', right: 'slips to the right', hook: 'curves in from the right', arc: 'swings round in an arc', ringrun: 'runs a full circle', retreat: 'slides back out of reach', backjump: 'jumps back', feint: 'fakes a step back, then darts in', skip: 'skips three times', pounce: 'pounces', dive: 'jumps and dives down', hang: 'rises, hangs in the air and drops', swoop: 'swoops down and up again', corkup: 'spirals upward', airsteps: 'climbs three steps of thin air', sling: 'pulls back, then slings forward', stutter: 'moves in four quick stops', crossover: 'crosses from side to side', square: 'moves in a square', triangle: 'moves in a triangle', drop: 'jumps and stamps down', rocket: 'blasts high into the air', glide: 'jumps and glides', backloop: 'loops back over and strikes forward', pogo: 'bounces twice, higher each time', comet: 'arcs up and crashes down ahead', drift: 'drifts around a corner', creep: 'glides backward', blinkstep: 'flashes forward twice', ricochet: 'bounces from side to side', hover: 'floats up and drifts', roundabout: 'circles once, then shoots forward', ramp: 'runs up and takes off', plunge: 'rises high and plunges', sidehop: 'hops right, then left', stall: 'jumps, stalls and strikes' };
-const MOVE_SAY = (m) => { const M = MOVES.get(m.pid); return M ? TRACK_SAY[M.path] + (M.pose ? ' with a ' + POSE_SAY[M.pose] : '') : 'moves'; };
+const MOVE_SAY = (m) => { if (m.tid) return TRIPS[m.tid].say + (m.look ? `, shaped like a ${plain(m.look === 'orb' ? 'bubble' : m.look)}` : '') + (m.tune ? { fast: ', extra fast', long: ', for longer', high: ', extra high', strong: ', with extra power' }[m.tune] : ''); const M = MOVES.get(m.pid); return M ? TRACK_SAY[M.path] + (M.pose ? ' with a ' + POSE_SAY[M.pose] : '') : 'moves'; };
 export { PATH_SAY, PAT_SAY, TRACK_SAY };
 
 // Prompts for bots, hints and the "surprise me" button.
@@ -657,9 +661,9 @@ const POOL = {
   ride: ['car', 'sled', 'motorbike', 'polar bear', 'reindeer', 'snowboard', 'tank', 'horse', 'shopping cart'],
   mv: ['dash', 'leap', 'backflip', 'teleport', 'roll', 'ground pound', 'slide'],
 };
-/** Something from the 2,000 item pack. Elements get a weapon or thing to go with them. course: only moves and builds to climb. */
+/** Something from the 2,300 item pack. Elements get a weapon or thing to go with them. course: only moves and builds to climb. */
 export function packPrompt(r = Math.random, course) {
-  const S = pick(PACK.filter((x) => (course ? ['move', 'build'] : ['element', 'wreck', 'spell', 'move', 'build']).includes(x.kind)), r), t = pick(S.list, r); return S.kind === 'element' ? `${t} ${pick(pick([POOL.mel, POOL.obj, ['punch barrage', 'beam', 'nova', 'tornado', 'orbit', 'wave', 'breath']], r), r)}` : t;
+  const S = pick(PACK.filter((x) => (course ? ['travel', 'travel', 'move', 'build'] : ['element', 'wreck', 'spell', 'move', 'build', 'travel']).includes(x.kind)), r), t = pick(S.list, r); return S.kind === 'element' ? `${t} ${pick(pick([POOL.mel, POOL.obj, ['punch barrage', 'beam', 'nova', 'tornado', 'orbit', 'wave', 'breath']], r), r)}` : t;
 }
 export function randomPrompt(r = Math.random, kind) {
   if (!kind && r() < 0.35) return packPrompt(r);
@@ -672,6 +676,7 @@ export function randomPrompt(r = Math.random, kind) {
     case 'rain': return `rain ${pick([6, 8, 12, 20], r)} ${e} ${pick(POOL.obj, r)}s`;
     case 'cre': return `summon 3 ${e} ${pick(POOL.cre, r)}`;
     case 'mv': return `${pick(POOL.mv, r)} with a ${e} trail`;
+    case 'travel': return pick(PACK.find((x) => x.kind === 'travel').list, r);
     case 'mvshoot': return `leap and shoot ${e} ${pick(POOL.obj, r)}s while I fly`;
     case 'beam': return `${pick(['giant ', 'long ', ''], r)}${e} ${pick(['laser beam', 'breath', 'laser eyes'], r)}`;
     case 'charge': return `hold to charge a ${e} ${pick(POOL.mel, r)} super hit when I release`;

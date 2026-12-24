@@ -7,6 +7,7 @@ import { fireBuiltin, runAct, endEffect } from './abilities.js';
 import { Bot } from './bots.js';
 import { Nav } from './nav.js';
 import { gapTo } from './builds.js';
+import { warp, stepLifts } from './travel.js';
 
 export const MATS = { snow: { hp: 26, d: 0.5 }, ice: { hp: 40, d: 0.9 }, wood: { hp: 42, d: 0.6 }, plank: { hp: 38, d: 0.6 }, brick: { hp: 70, d: 1.6 }, stone: { hp: 85, d: 2 }, metal: { hp: 130, d: 2.4 }, roof: { hp: 48, d: 0.8 }, plaster: { hp: 55, d: 1.1 }, candy: { hp: 45, d: 0.8 }, gold: { hp: 90, d: 3 }, glass: { hp: 14, d: 1 }, cloth: { hp: 20, d: 0.3 }, green: { hp: 30, d: 0.4 }, rock: { hp: 1e9, d: 3 } };
 // Hitting someone who already carries one element with another sets off a reaction.
@@ -217,6 +218,7 @@ export class World {
       case 'rs': if (p) { const o = V(...ev.o); this.mend(o, 3); p.spawnAt(o, ev.y); } break;
       case 'act': if (p) runAct(this, p, ev); break;
       case 'mv': if (p) { p.mvAnim(ev.m, ev.d, ev.s); } break;
+      case 'warp': { const q = this.players[ev.q], o = ev.o; if (p && q && q !== p && q.controlled && q.hp > 0 && !q.out && Array.isArray(o) && Number.isFinite(o[0] + o[1] + o[2])) { q.stopMove(); if (q.rag) q.stand(); warp(q, V(...o), ev.el); } break; }
       case 'chg': if (p) { p.charging = ev.s >= 0 ? { slot: ev.s, t: 0 } : null; } break;
       case 'punch': if (p) fireBuiltin(this, p, ev); break;
       case 'end': endEffect(this, ev); break;
@@ -235,7 +237,7 @@ export class World {
   step(dt = 1 / 60) {
     this.time += dt; if (this.live) this.t += dt;
     for (let i = this.later.length - 1; i >= 0; i--) if (this.later[i][0] <= this.time) this.later.splice(i, 1)[0][1]();
-    this.stepMovers(dt);
+    this.stepMovers(dt); if (this.map.lifts) stepLifts(this, dt);
     for (const p of this.players) { if (p.brain && (this.live || this.sandbox)) p.brain.update(dt); this.cur = p; p.step(dt); }
     this.minions.length = 0; for (const e of this.effects) if (e.units) for (const u of e.units) if (u.hp > 0) this.minions.push(u);
     for (let i = this.effects.length - 1; i >= 0; i--) { const e = this.effects[i]; e.t += dt; this.cur = e.p; if (!e.dead) e.update(dt); if (e.dead || e.t > e.life) { e.dead = true; if (e.finish) e.finish(); this.fx.detach(e); this.effects.splice(i, 1); } }
@@ -250,8 +252,10 @@ export class World {
       if (q.hp <= 0 || q.out) continue;
       for (const k in HOT) if (q.st[k]) { q.dot = (q.dot || 0) + HOT[k][0] * dt; }
       if (q.dot >= 1.5 && (this.live || this.sandbox)) { const d = q.dot * (this.mode && this.mode.dmgScale !== undefined ? this.mode.dmgScale : 1), cold = q.cold; q.dot = 0; q.hp = Math.max(0, q.hp - d); this.emit({ t: 'h', f: -1, to: q.id, hp: +q.hp.toFixed(1), d: +d.toFixed(1), k: [0, 0, 0], s: [], el: q.st.burn ? 'fire' : q.st.poison ? 'poison' : q.cold ? 'ice' : 'blood', c: 0, dot: 1 }); if (cold) q.cold = 0; if (q.hp <= 0) this.ko(q, null); }
-      if (q.pos.y < this.map.killY) { this.fx.splash && this.fx.splash(q.pos); this.ko(q, null, 'fell'); }
+      if (q.pos.y < this.map.killY || this.map.deep && this.mode && this.mode.course && this.fallen(q)) { this.fx.splash && this.fx.splash(q.pos); this.ko(q, null, 'fell'); }
     }
   }
+  /** On long downhill tracks a fall ends as soon as you are far below the road. */
+  fallen(q) { const C = this.map.checks, i = Math.max(0, (q.cp || 0) - 1); return q.pos.y < Math.min(C[i].y, C[Math.min(C.length - 1, i + 2)].y) - this.map.deep; }
   free() { for (const e of this.effects) this.fx.detach(e); this.effects = []; this.phys.free(); }
 }

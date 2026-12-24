@@ -1,10 +1,11 @@
-// The big pack: 2,000 named elements, builds, ways to wreck things, spells and moves. Each line of data becomes one word or phrase the forge knows.
+// The big pack: 2,300 named elements, builds, ways to wreck things, spells, moves and ways to travel. Each line of data becomes one word or phrase the forge knows.
 import { ELEMENTS } from '../elements.js';
 import { ELEMENT_DATA } from './elements.js';
 import { BUILD_DATA } from './builds.js';
 import { WRECK_DATA } from './wrecks.js';
 import { SPELL_DATA } from './spells.js';
 import { MOVE_DATA } from './moves.js';
+import { TRAVEL_DATA } from './travels.js';
 const rows = (t) => t.trim().split('\n').map((x) => x.trim()).filter((x) => x && x[0] !== '#').map((x) => x.split(/\s+/)), hex = (c) => parseInt(c.length === 3 ? [...c].map((x) => x + x).join('') : c, 16), none = (x) => (x === '-' || x === undefined ? undefined : x);
 export const title = (s) => s.replace(/_/g, ' ').replace(/(^|\s)[a-z]/g, (c) => c.toUpperCase());
 
@@ -25,10 +26,12 @@ export const WRECKS = new Map(rows(WRECK_DATA).map(([id, pat, tool, fling, n, s,
 export const SPELLS = new Map(rows(SPELL_DATA).map(([id, path, n, arch, el, end]) => [id, { path, n: +n, arch: none(arch) || 'orb', el: none(el), end: none(end) }]));
 /** name path pose hit thing element */
 export const MOVES = new Map(rows(MOVE_DATA).map(([id, path, pose, hit, arch, el]) => [id, { path, pose: none(pose), hit: none(hit), arch: none(arch), el: none(el) }]));
+/** name trip look tuning element hit */
+export const TRAVELS = new Map(rows(TRAVEL_DATA).map(([id, tid, look, tune, el, hit]) => [id, { tid, look: none(look), tune: none(tune), el: el === 'phys' ? undefined : none(el), hit: none(hit) }]));
 
 /** Everything in the pack, for the browse screen and the tests. */
 export const PACK = [
-  { name: 'New elements', kind: 'element', list: NEW_ELEMENTS }, { name: 'New builds', kind: 'build', list: [...NEW_BUILDS.keys()] }, { name: 'Destruction', kind: 'wreck', list: [...WRECKS.keys()] }, { name: 'New spells', kind: 'spell', list: [...SPELLS.keys()] }, { name: 'New moves', kind: 'move', list: [...MOVES.keys()] },
+  { name: 'New elements', kind: 'element', list: NEW_ELEMENTS }, { name: 'New builds', kind: 'build', list: [...NEW_BUILDS.keys()] }, { name: 'Destruction', kind: 'wreck', list: [...WRECKS.keys()] }, { name: 'New spells', kind: 'spell', list: [...SPELLS.keys()] }, { name: 'New moves', kind: 'move', list: [...MOVES.keys()] }, { name: 'Travel', kind: 'travel', list: [...TRAVELS.keys()] },
 ].map((x) => ({ ...x, list: x.list.map((t) => t.replace(/_/g, ' ')) }));
 /** Add every name to the forge's dictionary. Names it already knew keep their old meaning. */
 export function teach(LEX) {
@@ -38,5 +41,6 @@ export function teach(LEX) {
   for (const [id, b] of WRECKS) put(id, { c: 'act', act: 'wreck', pid: id, arch: b.arch, el: b.el, pn: b.n });
   for (const [id, b] of SPELLS) put(id, { c: 'act', act: 'rite', pid: id, arch: b.arch, el: b.el, pn: b.n });
   for (const [id, b] of MOVES) put(id, { c: 'mov', m: 'path', pid: id, el: b.el });
+  for (const [id, b] of TRAVELS) put(id, { c: 'mov', m: 'trip', tid: b.tid, look: b.look, tune: b.tune, pid: id, el: b.el });
   return clash;
 }

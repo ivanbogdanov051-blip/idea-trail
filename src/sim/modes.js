@@ -4,8 +4,10 @@ import { G } from './groups.js';
 import { MAPS as BASE } from './maps.js';
 import { MORE_MAPS } from './more-maps.js';
 import { MORE, moreRules } from './more-modes.js';
+import { RACE_MAPS } from './race-maps.js';
+import { RACES, raceRules } from './race-modes.js';
 import { forge } from '../forge/forge.js';
-const MAPS = { ...BASE, ...MORE_MAPS };
+const MAPS = { ...BASE, ...MORE_MAPS, ...RACE_MAPS };
 
 export const MODES = {
   fight: { name: 'Fight', grade: 'black', map: 'market', time: 120, team: false, goal: 'Last one standing. Everyone has 3 lives.', tip: 'Weapons, blasts and knockback all work well. Ice water is one step past the edge.' },
@@ -20,14 +22,14 @@ export const MODES = {
   bomb: { name: 'Hot rocket', grade: 'black', map: 'rooftops', time: 120, team: false, goal: 'Touch someone to pass the lit rocket before it blows.', tip: 'Dashes and pulls pass it on. Walls and blinks keep it off you.' },
   ball: { name: 'Snowball football', grade: 'green', map: 'stadium', time: 120, team: true, goal: 'Knock the giant snowball into the far goal. First to 3.', tip: 'Anything with knockback kicks the ball: blasts, hammers, cars.' },
   tide: { name: 'Rising tide', grade: 'black', map: 'spire', time: 130, team: false, course: true, goal: 'The sea is rising. First to the top, or last one dry. Three lives.', tip: 'Climb fast. Breaking steps below you slows the others.' },
-  ...MORE,
+  ...MORE, ...RACES,
 }; for (const k of ['fight', 'sumo', 'melt', 'tide']) MODES[k].lives = 1; // knocked out for good once your lives run out
 export const MODE_IDS = Object.keys(MODES);
-export const pickModes = (n, prev, r = Math.random) => { const ok = MODE_IDS.filter((k) => (MODES[k].min || 2) <= n && !prev.slice(-5).includes(k)); return ok[Math.floor(r() * ok.length)]; };
+export const pickModes = (n, prev, r = Math.random) => { const ok = MODE_IDS.filter((k) => (MODES[k].min || 2) <= n && !prev.slice(-5).includes(k) && !(MODES[k].course && prev.length && MODES[prev.at(-1)].course)); return ok[Math.floor(r() * ok.length)]; };
 
 class Mode {
   constructor(id) { this.id = id; Object.assign(this, MODES[id]); this.limit = this.time; this.s = {}; this.over = null; this.ev = []; }
-  start(w) { this.w = w; const m = w.map; w.players.forEach((p, i) => { if (this.team) p.team = (i % 2) + 1; else p.team = 0; }); const cnt = {}; w.players.forEach((p, i) => { let s; if (this.team) { const l = m.spawns.filter((q) => q.team === p.team); s = l[(cnt[p.team] = (cnt[p.team] ?? -1) + 1) % l.length]; } else s = m.spawns[i % m.spawns.length]; p.home = s; p.spawnAt(V(s.x, s.y, s.z), s.yaw); p.lives = 1; p.score = 0; p.cp = 0; p.prog = 0; if (this.bonus) p.setSpecs([...p.specs.slice(-5), forge(this.bonus)]); }); this.init(); }
+  start(w) { this.w = w; const m = w.map; w.players.forEach((p, i) => { if (this.team) p.team = (i % 2) + 1; else p.team = 0; }); const cnt = {}; w.players.forEach((p, i) => { let s; if (this.team) { const l = m.spawns.filter((q) => q.team === p.team); s = l.length ? l[(cnt[p.team] = (cnt[p.team] ?? -1) + 1) % l.length] : m.spawns[i % m.spawns.length]; } else s = m.spawns[i % m.spawns.length]; p.home = s; p.spawnAt(V(s.x, s.y, s.z), s.yaw); p.lives = 1; p.score = 0; p.cp = 0; p.prog = 0; if (this.bonus) p.setSpecs([...p.specs.slice(-5), forge(this.bonus)]); }); this.init(); }
   init() {} rules() {} onKO(q) { this.back(q); } onHit() {}
   get left() { return Math.max(0, this.limit - this.w.t); }
   back(q, s = 2.6, at) { q.respawnAt = this.w.time + s; q.respawnPos = at || null; }
@@ -70,8 +72,9 @@ const RULES = {
   tide: { dmgScale: 0.45, kbScale: 0.6, init() { this.w.players.forEach((p) => (p.lives = 3)); }, spot(q) { const C = this.w.map.checks, y = this.w.map.killY; let i = Math.max(0, q.cp - 1); if (!q.cp && y < -1) return q.home; while (i < C.length - 2 && C[i].y < y + 5) i++; q.cp = Math.max(q.cp, i + 1); return C[i]; }, waterAt(t) { return t < 9 ? -8 : Math.min(this.w.map.top - 3, -8 + (t - 9) * 0.62 + Math.max(0, t - 30) * 0.12); }, always() { const y = this.waterAt(this.w.t); this.w.map.killY = y - 0.7; this.w.map.waterY = y; }, onKO(q) { elim(this, q); }, rules() { const top = this.w.map.top; for (const p of this.w.players) { p.score = Math.max(0, Math.round(p.pos.y)); if (p.hp > 0 && p.pos.y > top - 0.5 && Math.hypot(p.pos.x, p.pos.z) < 5.6) return this.win([p.id], 'Reached the top'); } }, courseTick() { Mode.prototype.courseTick.call(this); }, timeUp() { this.win([this.best((q) => (q.out ? -99 : q.pos.y)).id], 'Highest and dry'); }, row: (p) => (p.out ? 'out' : p.score + ' m up'), goalFor() { return { course: 1 }; } },
 };
 Object.assign(RULES, moreRules(Mode, elim)); RULES.bridge = { ...RULES.parkour, dmgScale: 0.5, kbScale: 0.8, rules() { for (const p of this.w.players) if (p.cp >= this.w.map.checks.length) return this.win([p.id], 'Reached the last island'); } };
+Object.assign(RULES, raceRules(Mode, elim, RULES.parkour));
 RULES.race = { ...RULES.parkour, rules() { for (const p of this.w.players) if (p.cp >= this.w.map.checks.length) return this.win([p.id], 'Crossed the line'); } };
 export function makeMode(id) { const m = new Mode(id); const { ...r } = RULES[id]; for (const k in r) m[k] = r[k]; return m; }
 /** Free play against a dummy while designing an ability. */
 export function forgeMode() { const m = new Mode('fight'); return Object.assign(m, { id: 'forge', course: false, always() { const w = this.w; for (const q of w.players) if (q.respawnAt && w.time > q.respawnAt) { q.respawnAt = 0; w.respawn(q, V(q.home.x, q.home.y, q.home.z), q.home.yaw); } }, onKO(q) { this.back(q, 1.4); }, rules() {}, timeUp() {}, goalFor: () => ({}) }); }
-export const buildMap = (mode, seed) => MAPS[MODES[mode].map](seed);
+export const buildMap = (mode, seed) => { const m = MODES[mode].map; return MAPS[Array.isArray(m) ? m[seed % m.length] : m](seed); };
