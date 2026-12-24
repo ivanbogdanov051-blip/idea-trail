@@ -40,7 +40,7 @@ export class Bot {
     if (!goal.flee && !goal.ball && !(goal.hold && this.mode === 'idle') && this.mode !== 'direct') { const u = wanted(w, p, goal.course ? 4.5 : 10); if (u && !(this.mode === 'melee' && p.hp > 60 && foe && foe.pos.distanceTo(p.pos) < 3)) { at = u; r = 0.3; this.mode = 'go'; } }
     this.at = at; this.r = r; if (!at || this.mode !== 'go') { if (this.mode === 'melee') this.path = null; return; }
     const from = w.nav.nearest(p.pos, 3), to = w.nav.nearest(at, 4); if (!from || !to || !p.ground && this.path) return; if (this.path && this.path.goal === to.i && this.stuck < 1.1 && this.k < this.path.length) return;
-    const P = w.nav.path(from, to); this.path = P; this.k = P && P.length > 1 ? 1 : 0; if (P) P.goal = to.i; this.stuck = 0;
+    const P = w.nav.path(from, to, w.map.big ? { max: 2200 } : undefined); this.path = P; this.k = P && P.length > 1 ? 1 : 0; if (P) P.goal = to.i; this.stuck = 0;
   }
   steer(dt, goal, foe, D) {
     const p = this.p, w = this.w, I = p.in; let tx = null, tz = null, jump = false;

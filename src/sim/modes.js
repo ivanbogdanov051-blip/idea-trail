@@ -8,8 +8,10 @@ import { RACE_MAPS } from './race-maps.js';
 import { RACES, raceRules } from './race-modes.js';
 import { RACE_MAPS2 } from './race-maps2.js';
 import { RACES2, raceRules2 } from './race-modes2.js';
+import { giant } from './giant.js';
+import { OPEN_MODE, openRules } from './open-mode.js';
 import { forge } from '../forge/forge.js';
-const MAPS = { ...BASE, ...MORE_MAPS, ...RACE_MAPS, ...RACE_MAPS2 };
+const MAPS = { ...BASE, ...MORE_MAPS, ...RACE_MAPS, ...RACE_MAPS2, wilds: giant };
 
 export const MODES = {
   fight: { name: 'Fight', grade: 'black', map: 'market', time: 120, team: false, goal: 'Last one standing. Everyone has 3 lives.', tip: 'Weapons, blasts and knockback all work well. Ice water is one step past the edge.' },
@@ -24,9 +26,9 @@ export const MODES = {
   bomb: { name: 'Hot rocket', grade: 'black', map: 'rooftops', time: 120, team: false, goal: 'Touch someone to pass the lit rocket before it blows.', tip: 'Dashes and pulls pass it on. Walls and blinks keep it off you.' },
   ball: { name: 'Snowball football', grade: 'green', map: 'stadium', time: 120, team: true, goal: 'Knock the giant snowball into the far goal. First to 3.', tip: 'Anything with knockback kicks the ball: blasts, hammers, cars.' },
   tide: { name: 'Rising tide', grade: 'black', map: 'spire', time: 130, team: false, course: true, goal: 'The sea is rising. First to the top, or last one dry. Three lives.', tip: 'Climb fast. Breaking steps below you slows the others.' },
-  ...MORE, ...RACES, ...RACES2,
+  ...MORE, ...RACES, ...RACES2, ...OPEN_MODE,
 }; for (const k of ['fight', 'sumo', 'melt', 'tide']) MODES[k].lives = 1; // knocked out for good once your lives run out
-export const MODE_IDS = Object.keys(MODES);
+export const MODE_IDS = Object.keys(MODES).filter((k) => !MODES[k].open); // the open world is not a round
 export const pickModes = (n, prev, r = Math.random) => { const ok = MODE_IDS.filter((k) => (MODES[k].min || 2) <= n && !prev.slice(-5).includes(k) && !(MODES[k].course && prev.length && MODES[prev.at(-1)].course)); return ok[Math.floor(r() * ok.length)]; };
 
 class Mode {
@@ -74,7 +76,7 @@ const RULES = {
   tide: { dmgScale: 0.45, kbScale: 0.6, init() { this.w.players.forEach((p) => (p.lives = 3)); }, spot(q) { const C = this.w.map.checks, y = this.w.map.killY; let i = Math.max(0, q.cp - 1); if (!q.cp && y < -1) return q.home; while (i < C.length - 2 && C[i].y < y + 5) i++; q.cp = Math.max(q.cp, i + 1); return C[i]; }, waterAt(t) { return t < 9 ? -8 : Math.min(this.w.map.top - 3, -8 + (t - 9) * 0.62 + Math.max(0, t - 30) * 0.12); }, always() { const y = this.waterAt(this.w.t); this.w.map.killY = y - 0.7; this.w.map.waterY = y; }, onKO(q) { elim(this, q); }, rules() { const top = this.w.map.top; for (const p of this.w.players) { p.score = Math.max(0, Math.round(p.pos.y)); if (p.hp > 0 && p.pos.y > top - 0.5 && Math.hypot(p.pos.x, p.pos.z) < 5.6) return this.win([p.id], 'Reached the top'); } }, courseTick() { Mode.prototype.courseTick.call(this); }, timeUp() { this.win([this.best((q) => (q.out ? -99 : q.pos.y)).id], 'Highest and dry'); }, row: (p) => (p.out ? 'out' : p.score + ' m up'), goalFor() { return { course: 1 }; } },
 };
 Object.assign(RULES, moreRules(Mode, elim)); RULES.bridge = { ...RULES.parkour, dmgScale: 0.5, kbScale: 0.8, rules() { for (const p of this.w.players) if (p.cp >= this.w.map.checks.length) return this.win([p.id], 'Reached the last island'); } };
-Object.assign(RULES, raceRules(Mode, elim, RULES.parkour)); Object.assign(RULES, raceRules2(Mode, RULES.parkour, RULES.prix));
+Object.assign(RULES, raceRules(Mode, elim, RULES.parkour)); Object.assign(RULES, openRules()); Object.assign(RULES, raceRules2(Mode, RULES.parkour, RULES.prix));
 RULES.race = { ...RULES.parkour, rules() { for (const p of this.w.players) if (p.cp >= this.w.map.checks.length) return this.win([p.id], 'Crossed the line'); } };
 export function makeMode(id) { const m = new Mode(id); const { ...r } = RULES[id]; for (const k in r) m[k] = r[k]; return m; }
 /** Free play against a dummy while designing an ability. */

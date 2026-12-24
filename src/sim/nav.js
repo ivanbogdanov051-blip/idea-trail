@@ -8,11 +8,14 @@ export function jumpReach(dh) { // horizontal metres coverable when landing dh h
   return RUN * ((JUMP_V + Math.sqrt(d)) / GRAV) * SAFE;
 }
 export class Nav {
-  constructor(world, bounds) {
-    this.w = world; this.nodes = []; this.cells = new Map(); this.b = bounds;
+  /** later: build a little at a time with work(ms), for maps too big to do in one go. */
+  constructor(world, bounds, later) { this.w = world; this.nodes = []; this.cells = new Map(); this.b = bounds; this.job = this.build(bounds); this.ready = false; if (!later) this.work(1e9); }
+  work(ms) { if (this.ready) return true; const end = performance.now() + ms; do { const s = this.job.next(); if (s.done) { this.ready = true; this.job = null; break; } this.part = s.value; } while (performance.now() < end); return this.ready; }
+  * build(bounds) {
+    const world = this.w;
     const R = world.R, ray = new R.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 }), up = new R.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 1, z: 0 });
     const top = bounds.maxY + 3, len = top - bounds.minY + 1;
-    for (let x = Math.ceil(bounds.minX); x <= bounds.maxX; x++) for (let z = Math.ceil(bounds.minZ); z <= bounds.maxZ; z++) {
+    for (let x = Math.ceil(bounds.minX); x <= bounds.maxX; x++) { yield (x - bounds.minX) / (bounds.maxX - bounds.minX) * 0.3; for (let z = Math.ceil(bounds.minZ); z <= bounds.maxZ; z++) {
       const hits = []; ray.origin = { x: x + 0.02, y: top, z: z + 0.02 };
       world.phys.intersectionsWithRay(ray, len, true, (h) => { const o = world.owner.get(h.collider.handle); if (o && o.block && h.normal.y > 0.62) hits.push([top - h.timeOfImpact, o.block]); return true; });
       if (!hits.length) continue;
@@ -26,8 +29,8 @@ export class Nav {
         const n = { i: this.nodes.length, x, y, z, block, e: [] }; this.nodes.push(n); list.push(n.i);
       }
       if (list.length) this.cells.set(x + ',' + z, list);
-    }
-    this.link();
+    } }
+    yield* this.link();
   }
   at(x, z) { return this.cells.get(x + ',' + z); }
   clear(a, b, h) { // is the air between two points free of blocks?
@@ -35,11 +38,12 @@ export class Nav {
     const r = new this.w.R.Ray({ x: a.x, y: a.y + h, z: a.z }, { x: dx / d, y: dy / d, z: dz / d });
     return !this.w.phys.castRay(r, d, true, undefined, undefined, undefined, undefined, (c) => { const o = this.w.owner.get(c.handle); return !!(o && o.block); });
   }
-  link() {
+  * link() {
     const D4 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
     const ring = []; for (let x = -6; x <= 6; x++) for (let z = -6; z <= 6; z++) { const d = Math.hypot(x, z); if (d >= 1 && d <= 6.2) ring.push([x, z, d]); }
     ring.sort((a, b) => a[2] - b[2]);
     for (const n of this.nodes) {
+      if (n.i % 40 === 0) yield 0.3 + n.i / this.nodes.length * 0.7;
       let open = 0;
       for (const [dx, dz] of D4) {
         const l = this.at(n.x + dx, n.z + dz); let ok = false;

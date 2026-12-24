@@ -45,7 +45,7 @@ export class World {
     this.linkBlocks(); if (map.ropes) this.ropes = mapRopes(map);
     for (const m of map.movers) this.addMover(m);
     this.phys.step();
-    if (nav) this.nav = new Nav(this, map.bounds);
+    if (nav) { const N = new Nav(this, map.bounds, map.big); if (map.big) { this.navJob = N; N.partial = 1; } else this.nav = N; }
     players.forEach((s, i) => { const p = new Player(this, s, i); this.players.push(p); if (p.bot && p.controlled) p.brain = new Bot(this, p); });
     this.mode = mode; if (mode) mode.start(this);
   }
@@ -248,7 +248,7 @@ export class World {
   wait(s, f) { this.later.push([this.time + s, f]); }
   add(e) { this.effects.push(e); this.fx.attach(e); return e; }
   step(dt = 1 / 60) {
-    this.time += dt; if (this.live) this.t += dt;
+    this.time += dt; if (this.live) this.t += dt; if (this.navJob && this.navJob.work(this.navMs || 5)) { this.nav = this.navJob; this.navJob = null; }
     for (let i = this.later.length - 1; i >= 0; i--) if (this.later[i][0] <= this.time) this.later.splice(i, 1)[0][1]();
     this.stepMovers(dt); if (this.map.lifts) stepLifts(this, dt); if (this.map.zones) stepZones(this, dt);
     for (const p of this.players) { if (p.brain && (this.live || this.sandbox)) p.brain.update(dt); this.cur = p; p.step(dt); }
