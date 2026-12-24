@@ -28,7 +28,7 @@ export const MIX = {
   blood: [D(0, 0.18, 0.6, 0, -14, 0.5, { c: 0xb01525 }), puff(0x8a1020, 0.4, 0.35)], sound: [D(6, 0.5, 0.45, 0.6, 0, 2, { g: 2.4 }), D(7, 0.3, 0.4, 0.8, 0, 2, { c: 1 })], plasma: [D(0, 0.32, 0.4, 0.85, 0, 2.5), D(0, 0.2, 0.5, 0.85, 0, 2, { c: 1 }), D(2, 0.26, 0.3, 0.85, -4, 1, { t: 0.06, c: 2 })], lava: [D(4, 0.55, 0.55, 0.7, 3, 2, { g: -0.4 }), D(0, 0.22, 0.7, 0.75, -13, 0.5, { c: 1 }), D(5, 0.26, 0.7, 0, -15, 0.5, { w: 8, c: 0x2a1c1a }), puff(0x2a2220, 0.45, 0.6)],
   candy: [D(5, 0.22, 0.9, 0.05, -9, 1, { w: 12 }), D(5, 0.22, 0.9, 0.05, -9, 1, { w: 12, c: 1 }), D(7, 0.3, 0.4, 0.7, 0, 2, { c: 2 })], party: [0xff4d5e, 0xffc83d, 0x3dc7ff, 0x5ee06a, 0xd66bff].map((c) => D(5, 0.19, 1.5, 0.05, -5, 2.4, { w: 14, c })), smoke: [puff(0x8a8f98, 0.65, 0.75), puff(0x5d626b, 0.6, 0.65)], crystal: [D(5, 0.24, 0.7, 0.45, -11, 0.8, { w: 9 }), D(7, 0.34, 0.45, 0.85, 0, 2, { c: 1 }), D(5, 0.18, 0.7, 0.45, -11, 0.8, { w: 9, c: 1 })], time: [D(6, 0.3, 0.6, 0.7, 0, 2, { g: -0.7 }), D(7, 0.32, 0.6, 0.85, 0.5, 2, { c: 1 })],
 };
-const VAPOUR = puff(0xf4f8ff, 0.3, 0.26), SOOT = [puff(0x1c1a1b, 0.6, 0.6), puff(0x38343a, 0.5, 0.7)], DUST = puff(0xeef4fb, 0.55, 0.5), CHIP = { snow: puff(0xffffff, 0.8, 0.6), ice: D(5, 0.24, 0.7, 0.25, -14, 0.5, { w: 9, c: 0xcdf0ff }), other: puff(0xb9b4ae, 0.55, 0.6) };
+const VAPOUR = puff(0xdfe8f4, 0.1, 0.16), VAPOUR_LOW = puff(0x4a505c, 0.1, 0.16), SOOT = [puff(0x1c1a1b, 0.6, 0.6), puff(0x38343a, 0.5, 0.7)], DUST = puff(0xeef4fb, 0.55, 0.5), CHIP = { snow: puff(0xffffff, 0.8, 0.6), ice: D(5, 0.24, 0.7, 0.25, -14, 0.5, { w: 9, c: 0xcdf0ff }), other: puff(0xb9b4ae, 0.55, 0.6) };
 
 const vivid = (d) => d.vv ?? (d.vv = Math.max(d.c >> 16 & 255, d.c >> 8 & 255, d.c & 255) - Math.min(d.c >> 16 & 255, d.c >> 8 & 255, d.c & 255) > 46);
 export class Particles {
@@ -46,7 +46,7 @@ export class Particles {
   burst(el, p, n, speed = 4, k = 1, dir, spread = 0.5, rad = 0.1, life = 1) { const M = MIX[el] || MIX.phys; n = Math.round(n * this.rate); for (let i = 0; i < n; i++) { v1.set(R() - 0.5, R() - 0.5, R() - 0.5).normalize(); const ox = v1.x * rad, oy = v1.y * rad, oz = v1.z * rad; if (dir) v1.multiplyScalar(spread).add(dir); else v1.y = Math.abs(v1.y) * 0.9 + 0.1; const s = speed * (0.35 + R() * 0.75); this.add(p.x + ox, p.y + oy, p.z + oz, v1.x * s, v1.y * s, v1.z * s, M[(R() * M.length) | 0], el, k, life); } }
   ring(el, p, n, speed, k = 1, r0 = 0.3, up = 1) { const M = MIX[el] || MIX.phys; n = Math.round(n * this.rate); for (let i = 0; i < n; i++) { const a = R() * 6.283, s = speed * (0.6 + R() * 0.5), x = Math.sin(a), z = Math.cos(a); this.add(p.x + x * r0, p.y + R() * 0.3, p.z + z * r0, x * s, R() * up, z * s, M[(R() * M.length) | 0], el, k); } }
   soot(x, y, z, vx, vy, vz) { this.add(x, y, z, vx, vy, vz, SOOT[R() < 0.6 ? 0 : 1], 'phys', 1, 1.5); }
-  vapour(x, y, z, vx, vy, vz) { this.add(x, y, z, vx, vy, vz, VAPOUR, 'snow', 0.6 + R() * 0.5); }
+  vapour(x, y, z, vx, vy, vz) { this.add(x, y, z, vx, vy, vz, this.low ? VAPOUR_LOW : VAPOUR, 'snow', 0.6 + R() * 0.5); }
   dust(p, n, speed = 2, k = 1, up = 0.6) { for (let i = 0; i < n * this.rate; i++) { const a = R() * 6.283, s = speed * R(); this.add(p.x, p.y + 0.08, p.z, Math.sin(a) * s, R() * up, Math.cos(a) * s, DUST, 'snow', k); } }
   chips(mat, p, e, n) { const d = CHIP[mat] || CHIP.other; for (let i = 0; i < n * this.rate; i++) this.add(p.x + (R() * 2 - 1) * e.x, p.y + (R() * 2 - 1) * e.y, p.z + (R() * 2 - 1) * e.z, (R() - 0.5) * 3, R() * 2, (R() - 0.5) * 3, d, 'snow', 1.3); }
   update(dt) {
@@ -107,7 +107,7 @@ export class Shell { constructor(fx, el, p, r, hex = 0, color) { if (INK) color 
 const M4 = new THREE.Matrix4(), Q4 = new THREE.Quaternion(), S3 = new THREE.Vector3(), E4 = new THREE.Euler();
 export class Kit {
   constructor(scene, cam, q, layer) {
-    this.scene = scene; this.cam = cam; this.pt = new Particles(scene, [900, 1800, 3400][q]); this.pt.rate = [0.5, 0.8, 1][q]; this.live = []; this.shake = 0; this.layer = layer; this.floats = [];
+    this.scene = scene; this.cam = cam; this.pt = new Particles(scene, [900, 1800, 3400][q]); this.pt.rate = [0.5, 0.8, 1][q]; this.pt.low = !q; this.live = []; this.shake = 0; this.layer = layer; this.floats = [];
     this.lights = Array.from({ length: [2, 4, 6][q] }, () => { const l = new THREE.PointLight(0xffffff, 0, 14, 1.6); l.position.y = -99; scene.add(l); return { l, t: 0, d: 1, i: 0 }; });
     const g = new THREE.ConeGeometry(0.32, 1, 5, 2).translate(0, 0.5, 0), p = g.attributes.position; for (let i = 0; i < p.count; i++) if (p.getY(i) > 0.1 && p.getY(i) < 0.9) p.setX(i, p.getX(i) + 0.05); const ng = g.toNonIndexed(); ng.computeVertexNormals(); const sm = new THREE.MeshStandardMaterial({ roughness: 0.18, flatShading: true, envMapIntensity: 1.6 }); sm.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * .55;'); }; this.sp = new THREE.InstancedMesh(ng, sm, 150); this.sp.setColorAt(0, C1); this.sp.count = 0; this.sp.frustumCulled = false; this.sp.castShadow = q > 0; scene.add(this.sp); this.spk = [];
   }

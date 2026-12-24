@@ -13,7 +13,7 @@ import { starter } from './forge/starters.js';
 import { color, fresh, PALETTE } from './colors.js';
 import { cleanStyle, randomStyle } from './style.js';
 const $ = (i) => document.getElementById(i), Q = new URLSearchParams(location.search), KEY = 'midnight-forge';
-const o = { name: 'Player', look: fresh([]), starter: 'dash', tier: -1, vol: 0.8, mus: 0.45, sens: 1, shake: true, inv: false }; try { Object.assign(o, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch {} o.look = color(o.look); o.sty = o.sty === undefined ? randomStyle() : cleanStyle(o.sty);
+const o = { name: 'Player', look: fresh([]), starter: 'dash', tier: -1, vol: 0.8, mus: 0.45, sens: 1, shake: true, inv: false }; try { Object.assign(o, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch {} o.look = color(o.look); o.sty = o.plain ? cleanStyle(o.sty) : cleanStyle(''); o.plain = 1; // everyone starts as the plain block person; outfits that were handed out at random before are taken off once
 const audio = new Audio();
 class App {
   o = o; keep = []; audio = audio; yard = null; demo = null; game = null;
