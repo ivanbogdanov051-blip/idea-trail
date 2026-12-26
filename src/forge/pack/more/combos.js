@@ -8,7 +8,7 @@ southpaw_storm plppu - lightning arc
 body_blow_barrage ppppk - phys -
 kidney_punch_special lpp - blood -
 rising_dragon_fists ppuju - fire boom
-drunken_master_fists plpru - water -
+dizzy_master_fists plpru - water -
 boxing_day_special ppfpm - party fan
 uppercut_express fuu - wind twister
 hundred_hand_warmup ppppppu - light -
@@ -438,7 +438,7 @@ knight_and_day_combo sdo greatsword light boom
 crusader_combo tpo sword light ring
 templar_combo ptm shield light bolt
 inquisitor_combo hmo whip fire bolt
-executioner_combo rdo greataxe shadow spikes
+royal_guard_combo rdo greataxe shadow spikes
 warden_combo hpp whip metal yank
 bouncer_combo pfk - phys gust
 bodyguard_combo lpu - metal gust

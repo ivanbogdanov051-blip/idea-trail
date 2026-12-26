@@ -56,7 +56,7 @@ ice tornado that pulls people in
 new year rocket ride through the sky`,
   'Fire and lava': `
 wall of flames that burns
-throw a molotov that leaves a fire pool
+throw a fire bottle that leaves a fire pool
 lava wave along the ground
 fire whip that pulls and burns
 phoenix wings flight with a fire trail
@@ -358,7 +358,7 @@ bacon whip that burns
 cookie shield that slows and heals
 tea kettle steam blast
 mushroom that shrinks enemies
-wine bottle that confuses
+soda bottle that confuses
 candy rain that heals`,
   'Beasts': `
 summon a pack of 5 wolves
@@ -948,11 +948,11 @@ when I punch send a sound wave
 when I punch poison them with a cloud
 when I punch rain a rock
 on knockout explode in confetti
-when I kill summon a skeleton
-when I kill heal me
-when I kill become giant
-when I kill speed boost
-when I kill throw 12 stars in all directions
+when I knock someone out summon a skeleton
+when I knock someone out heal me
+when I knock someone out become giant
+when I knock someone out speed boost
+when I knock someone out throw 12 stars in all directions
 at low health shield me
 at low health meteor storm
 at low health turn into a bear
@@ -971,7 +971,7 @@ when I get hit leave a poison pool
 when I get hit explode with sound and stun
 when I get hit throw a boomerang axe
 when I jump throw a tornado
-when I kill rain gifts`,
+when I knock someone out rain gifts`,
   'Household chaos and sports': `
 throw a couch
 ride a sofa and throw 5 pillows

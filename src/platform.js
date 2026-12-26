@@ -1,0 +1,11 @@
+// What differs between places the game can run. This is the ordinary website: saves in the browser, any name you type.
+// The IU Arena build swaps this file for platform-iu.js and net/net.js for net/net-iu.js. Everything else is the same code.
+const KEY = 'midnight-forge';
+export const load = () => { try { return JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { return null; } };
+export const save = (o) => { try { localStorage.setItem(KEY, JSON.stringify(o)); } catch {} };
+/** A hidden tab gets no animation frames, but a host must keep the match running for everyone. */
+export const background = (f) => { try { const wk = new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),33)'], { type: 'text/javascript' }))); wk.onmessage = f; } catch {} };
+/** A function that hands out ready-made names, where typed names are not allowed. */
+export const nextName = null, safeName = (n) => String(n ?? '').slice(0, 14) || 'Player';
+export const playing = () => {};
+export const hooks = () => {};

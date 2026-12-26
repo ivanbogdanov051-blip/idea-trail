@@ -16,7 +16,7 @@ steampunk_thruster jetpack gear strong smoke -
 angel_harness jetpack feather high light -
 alien_backpack jetpack ufo high plasma nova
 beehive_backpack jetpack barrel strong nature shot3
-fart_cloud_pack jetpack cloud - poison gust
+stink_cloud_pack jetpack cloud - poison gust
 crystal_thruster_pack jetpack crystal fast crystal spikes
 squid_ink_jet jetpack octopus fast shadow pool
 magnet_lift_pack jetpack magnet high metal -

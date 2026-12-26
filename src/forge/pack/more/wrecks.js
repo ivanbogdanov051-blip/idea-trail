@@ -152,7 +152,7 @@ graveyard_rise grid rise up 12 12 gravestone shadow
 bat_cloud_shred snake saw float 14 10 bat shadow
 shadow_hand_grab pincer crush in 9 14 claws shadow
 midnight_axe_fall line swing drop 7 15 axe shadow
-guillotine_row rows swing drop 9 14 greataxe blood
+falling_blade_row rows swing drop 9 14 greataxe blood
 vampire_stake_drive line rise back 10 10 spike blood
 blood_moon_crash hunt drop out 3 21 planet blood
 scythe_harvest sweep saw in 10 14 scythe blood
@@ -223,7 +223,7 @@ c4_corners corners blast out 8 16 box fire
 minefield_dance grid blast side 13 10 bomb fire
 rocket_garden scatter rise up 9 13 missile fire
 mortar_barrage_row rows drop up 11 12 bomb fire
-napalm_stripe line blast float 12 14 - fire
+fire_gel_stripe line blast float 12 14 - fire
 oven_door_blast fan blast away 9 12 - fire
 torch_mob scatter swing up 12 10 lantern fire
 burning_wheel line ram spin 6 15 tire fire
@@ -327,7 +327,7 @@ double_decker_drop twin drop drop 6 18 car metal
 ski_slalom_smash zigzag ram drop 10 12 skateboard snow
 lightning_stitch zigzag beam up 13 10 - lightning
 bouncing_betty zigzag rise up 10 12 bomb fire
-drunk_bulldozer snake ram up 10 15 shovel earth
+dizzy_bulldozer snake ram up 10 15 shovel earth
 conga_line_stomp snake quake up 14 10 shoe party
 dragon_tail_swipe sweep swing up 9 16 dragon fire
 giant_eraser sweep ram drop 10 15 box phys

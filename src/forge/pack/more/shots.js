@@ -52,7 +52,7 @@ tracking_trident seek 1 trident water twister
 debt_collector_coin seek 1 coin metal -
 catapult_boulder lob 1 rock earth ring
 stink_bomb_lob lob 1 bomb poison pool
-molotov_toss lob 1 bottle fire pool
+fire_bottle_toss lob 1 bottle fire pool
 beach_ball_lob lob 1 ball water -
 piano_from_catapult lob 1 piano sound ring
 hot_soup_lob lob 1 bucket lava pool
@@ -184,7 +184,7 @@ fire_drill_shot spiral 1 orb fire -
 propeller_shot spiral 1 fan wind -
 sine_wave_bolt wobble 1 orb sound -
 sidewinder_snake wobble 1 snake poison -
-drunken_bee wobble 1 bee nature -
+dizzy_bee wobble 1 bee nature -
 swimming_salmon_shot wobble 1 fish water -
 wobbly_ufo wobble 1 ufo plasma boom
 tipsy_bottle_shot wobble 1 bottle party boom
@@ -212,7 +212,7 @@ pinwheel_racer_shot zigzag 1 fan party -
 nervous_dagger zigzag 1 dagger lightning -
 skier_shot zigzag 1 skateboard snow -
 wasp_dart_shot zigzag 1 bee poison pool
-hanging_guillotine linger 1 axe blood -
+hanging_big_blade linger 1 axe blood -
 patient_dagger linger 1 dagger shadow -
 waiting_star linger 1 star light bolt
 suspended_spear linger 1 spear arcane -
@@ -400,7 +400,7 @@ star_burst_ring ring 10 star arcane -
 lightning_ring_shot ring 10 orb lightning -
 donut_ring_shot ring 8 donut candy -
 snowball_ring_shot ring 10 snowball snow -
-bullet_hell_ring ring 16 bullet plasma -
+bullet_storm_ring ring 16 bullet plasma -
 axe_ring_shot ring 8 axe blood -
 rubber_duck_ring ring 8 bird water -
 book_ring_shot ring 8 book arcane -

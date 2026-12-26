@@ -98,11 +98,15 @@ Everything else: Fight, Team fight, King of the hill, Keep the crown, Hot rocket
 
 Wooden things catch fire from fire attacks, the flames spread to the next plank and they burn through, then grow back like everything else. Water, ice and snow put fires out. People thrown hard into a wall get hurt and can break it. Feet leave prints in the snow, breath shows in the cold, gusts push the falling snow, and now and then a snow squall closes in. Everyone in a game sees the same weather. The code is in `src/sim/alive.js` and `src/view/alive-view.js`.
 
+## IU Arena
+
+`arena/index.html` is the same game packed for IU Arena: it saves through IU storage and plays online through IU rooms instead of PeerJS, and nothing is loaded from other sites. `npm run build` makes it together with `index.html`, and `npm run test:arena` checks it (needs `npx playwright-core install chromium` once). Names are picked from a list there, and `?room=` links only work on the website. The release steps are in `CLAUDE.md`.
+
 ## Build and test
 
 ```
 npm install
-npm run build     # writes index.html
+npm run build     # writes index.html and arena/
 npm test          # forge words, all 2,240 ideas, all 5,300 pack items, every way to travel, leap heights, barrages and combos, on-hit effects, blocking and building, walking after every ability, every map beatable, power-ups, areas and traps, flying, fire and walls, the free for all, full bot matches
 ```
 

@@ -363,7 +363,7 @@ countdown_magic 6cf fe6 slow execute
 sleigh_chime fc4 c33 stun opener
 = smoke
 twilight_haze 85b dae confuse linger
-cigar_smoke 876 bba weaken echo
+chimney_puff 876 bba weaken echo
 ninja_smoke 445 99a blind swift
 steam_cloud eef bcd burn whirl
 sea_fog abc dee slow feather

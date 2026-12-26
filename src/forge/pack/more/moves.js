@@ -102,7 +102,7 @@ closing_spiral spiralin lean yank - arcane
 drain_circle spiralin twist2 pool - water
 vulture_circle_move spiralin layout claw4 bird shadow
 whirlpool_step spiralin twist4 twister - water
-noose_run spiralin - whip whip shadow
+lasso_loop_run spiralin - whip whip shadow
 tightening_knot spiralin cork slash2 whip nature
 moth_to_flame spiralin barrel nova - fire
 orbit_decay_move spiralin flip quake planet gravity
@@ -145,7 +145,7 @@ lightning_dive dive cork bolt - lightning
 pelican_plunge dive back yank bird water
 elbow_drop_move drop lean punch - phys
 piano_fall_move drop - nova piano sound
-guillotine_drop_move drop flip chop greataxe blood
+falling_axe_drop_move drop flip chop greataxe blood
 stalactite_drop_move drop twist4 spikes icicle ice
 heavy_sleeper_drop drop back quake - earth
 raindrop_fall drop twist wave - water

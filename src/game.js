@@ -59,9 +59,9 @@ export class Game {
   out(ev) { if (!this.net) return; if (this.host) this.tell({ t: 'e', e: ev }); else if (ev.t !== 'md') this.net.send({ t: 'e', e: ev }); }
   msg(d, c) {
     if (this.host) {
-      const i = this.seats.findIndex((s) => s.conn === c); if (i < 0) return; const w = this.w; if (this.wild && this.openMsg(d, i)) return;
+      const i = this.seats.findIndex((s) => s.conn === c); if (i < 0) return; const w = this.w; if (this.wild && this.openMsg(d, i)) { this.got = (this.got || 0) + 1; return; }
       switch (d.t) {
-        case 'e': { const e = d.e; if (!w || !e || typeof e !== 'object') return; if (!this.allowed(e, i)) return; w.recv(e); if (e.t !== 'hq' && e.t !== 'bk') for (const s of this.seats) if (s.conn && s.conn !== c) this.net.tx(s.conn, d); break; }
+        case 'e': { const e = d.e; if (!w || !e || typeof e !== 'object') return; if (!this.allowed(e, i)) return; this.got = (this.got || 0) + 1; w.recv(e); if (e.t !== 'hq' && e.t !== 'bk') for (const s of this.seats) if (s.conn && s.conn !== c) this.net.tx(s.conn, d); break; }
         case 's': if (w && Array.isArray(d.p) && d.p[0] === i && w.players[i] && !w.players[i].controlled) { w.players[i].unpack(d.p, w.time); this.units(d.u, i); } break;
         case 'spec': if (this.phase === 'forge') { this.setSpec(this.seats[i], d.text, d.slot); this.seats[i].ready = true; this.checkReady(); } break;
         case 'start': if (this.phase === 'forge' && isStarter(d.id)) this.seats[i].starter = d.id; break;
@@ -70,7 +70,7 @@ export class Game {
     }
     switch (d.t) {
       case 'roster': this.my = d.i; this.cap = d.cap; this.seats = d.v.map((s) => ({ ...s })); this.ui.roster(d.v, d.i, d.cap); break; case 'forge': this.onForge(d); break; case 'seat': this.onSeat(d); break; case 'go': if (d.open) { this.startOpen(d); this.onReady(); break; } this.seats = d.v.map((s) => ({ ...s })); this.start(d); break; case 'count': this.onCount(); break; case 'over': this.onOver(d); break; case 'final': this.onFinal(d.champs); break; case 'votes': this.ui.votes(d.y, d.n); break;
-      case 'e': if (this.w && d.e) this.w.recv(d.e); break; case 'S': if (this.w) { for (const p of d.p) if (p[0] !== this.my && this.w.players[p[0]]) this.w.players[p[0]].unpack(p, d.w); if (d.b && this.w.mode) this.w.mode.net = d.b; this.units(d.u, -1); } break; case 'left': this.ui.left(d.n); break;
+      case 'e': if (this.w && d.e) { const s = this.seats[d.e.p ?? d.e.f]; if (s && !s.bot) this.got = (this.got || 0) + 1; this.w.recv(d.e); } break; case 'S': if (this.w) { for (const p of d.p) if (p[0] !== this.my && this.w.players[p[0]]) this.w.players[p[0]].unpack(p, d.w); if (d.b && this.w.mode) this.w.mode.net = d.b; this.units(d.u, -1); } break; case 'left': this.ui.left(d.n); break;
     }
   }
   /** A client may only speak for its own player. */

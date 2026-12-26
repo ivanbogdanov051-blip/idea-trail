@@ -90,7 +90,7 @@ export function featMakers({ base, area, strikeAt, gust, make }) {
       q.drv = E; q.stopMove(); p.stopMove(); p.riding = q; ghost(p, true); w.fx.grabbed && w.fx.grabbed(p, q, 'drive'); if (p.controlled) { p.mv = m = follow((o) => o.copy(q.pos).setY(q.pos.y + 1.33 * q.scale)); m.slot = x.slot; m.stop = () => w.emit({ t: 'end', id: E.id }); }
     },
     /** Lift someone overhead, then throw them where you look. */
-    hurl(w, p, a, x) {
+    hurl: (w, p, a, x) => {
       const q = x.g; if (!q || q === p || !w.foe(p, q) || q.pos.distanceTo(p.pos) > 24 || q.held || q.drv) return; const hold = 0.95, others = new Set(); let m = null, thrown = 0, sent = false, sm = 0; p.play('grapple', 0.35, { face: 1 });
       const spot = (o) => { const f = fwd(p.controlled ? p.aimYaw : p.yaw); o.copy(p.pos).addScaledVector(f, 0.1); o.y += 1.95 * p.scale; return o; }, drop = () => { if (q.held !== E) return; q.held = null; q.grabT = w.time + 5; if (q.mv === m) q.mv = null; ghost(q, false); q.started = false; };
       const E = base(w, p, a, x, 'hurl', 3.2, { q, hold, update(dt) {

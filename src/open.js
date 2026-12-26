@@ -33,6 +33,7 @@ export const OPEN = {
   /** Tell everyone who sits where, or what somebody can do now. */
   putSeat(i, say, made, lost) { const s = this.seats[i], m = { t: 'seat', i, s: { name: s.name, look: s.look, sty: s.sty, bot: s.bot, starter: s.starter, specs: s.specs }, say, made, lost }; this.tell(m); this.onSeat(m); },
   onSeat(m) {
+    if (!this.host && m.i !== this.my && m.s && !m.s.bot) this.got = (this.got || 0) + 1;
     const w = this.w, p = w && w.players[m.i], q = m.s; if (!q) return; if (!this.host) Object.assign(this.seats[m.i] ||= {}, q); if (!p) return; giveBack(w, p); p.name = q.name; p.look = color(q.look); p.sty = q.sty; if (!p.controlled || p.brain) p.bot = !!q.bot; p.setSpecs([starter(q.starter), ...q.specs.slice(0, OPEN_SLOTS).map((t) => forge(String(t).slice(0, 160)))]); this.stage.reseat && this.stage.reseat(p); if (w.fx.armed) w.fx.armed(p); if (m.say) this.ui.note && this.ui.note(m.say); if (m.made) this.ui.note && this.ui.note(`${q.name} made ${forge(m.made).name}`); if (m.lost && m.i === this.my) this.ui.note && this.ui.note('You fell and lost the abilities you made');
   },
   /** One credit buys one ability. The host counts the credits. */

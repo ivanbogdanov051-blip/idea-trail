@@ -29,7 +29,7 @@ dragon_uppercut_leap rocket twist upper - fire
 rising_phoenix rocket twist2 nova - fire
 falling_phoenix plunge flip pool - fire
 crane_stance_kick hover - kick - wind
-drunken_stumble_punch stutter lean punch3 bottle -
+dizzy_stumble_punch stutter lean punch3 bottle -
 frog_vault_kick skip - kick - -
 kangaroo_kick pogo - kick2 - -
 donkey_kick_back retreat hand kick - -
@@ -109,7 +109,7 @@ rhino_charge_ram charge layout upper spike -
 ram_headbutt charge - punch - -
 bison_stampede charge hand spikes - earth
 crab_scuttle_pinch left - claw hook water
-crocodile_death_roll lunge barrel claw4 - water
+crocodile_barrel_roll lunge barrel claw4 - water
 shark_leap_bite comet layout claw shark water
 dolphin_leap_slap skip flip gust - water
 orca_breach tower layout wave shark water

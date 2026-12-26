@@ -126,7 +126,7 @@ lava_geysers snake rise out 9 13 - lava
 magma_carpet grid blast float 9 12 - lava
 volcano_punch pound rise up 3 21 - lava
 eruption_ring ring rise out 10 13 meteor lava
-hellmouth inward rise in 10 12 skull shadow
+lava_mouth inward rise in 10 12 skull shadow
 demon_claw_rake bars saw back 12 9 claws shadow
 bat_swarm_wreck snake ram spin 11 9 bat shadow
 phantom_express line ram float 4 18 train shadow
@@ -234,7 +234,7 @@ sword_graveyard grid drop out 12 10 sword metal
 sword_eruption spiral rise out 12 10 sword metal
 spear_wall_burst rows rise away 9 11 spear metal
 axe_throw_wreck fan swing drop 6 12 axe -
-falling_guillotine line drop side 6 13 greataxe metal
+falling_big_blade line drop side 6 13 greataxe metal
 scythe_harvest sweep saw in 9 11 scythe shadow
 trident_strike triangle drop up 9 12 trident water
 harpoon_haul tunnel ram back 5 13 spear water
@@ -376,7 +376,7 @@ crystal_comet comet drop float 8 13 crystal crystal
 geode_crack twin crush spin 6 13 crystal crystal
 coin_shower spiral drop side 14 8 coin light
 treasure_burst corners rise up 8 12 coin light
-jackpot star drop spin 10 11 coin party
+coin_shower_prize star drop spin 10 11 coin party
 toy_box_spill burst drop up 12 10 plushie -
 teddy_bear_drop hunt drop float 3 18 plushie -
 doll_house_smash square drop in 8 12 house -

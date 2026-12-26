@@ -288,7 +288,7 @@ molten_solder dde fa5 burn burst
 copper_penny c74 e96 slip leech
 drill_bit_steel 9ab fc3 stun burst
 = blood
-dracula_wine 703 c25 drain spread
+dracula_juice 703 c25 drain spread
 blood_orange_juice f52 fa4 blind leech
 mosquito_swarm_blood 733 a99 drain echo
 war_paint_blood b11 eed weaken combo
