@@ -22,7 +22,9 @@ export class Net {
     this.iu = wire(); if (!this.iu) throw Object.assign(new Error('no arena'), { net: 1 }); cur = this;
     for (let round = 0, dead = 0; round < 2 && !this.closed; round++) { for (let n = 0; n < SLOTS && !this.closed; n++) {
       this.ev.status(n ? `Checking lobby ${n + 1}` : 'Looking for players'); const r = await this.enter(n); if (this.closed || r === 'joined') return;
-      if (r === 'host') { this.slot = n; this.lead(); this.ev.host(); return; } if (r === 'dead' && ++dead > 2) throw Object.assign(new Error('service'), { net: 1 });
+      if (r === 'host') { this.slot = n; this.lead(); this.ev.host(); return; } if (r !== 'dead') continue;
+      // the open world is always looked for in the same place, or people would sit in different ones; only if somebody there never answers is another one opened
+      const open = this.kind === 'ffa'; if (++dead > 2 && !(open && this.room)) throw Object.assign(new Error('service'), { net: 1 }); if (open && dead < 3) n--; else if (open) dead = 0;
     } await wait(1500); }
     if (!this.closed) throw new Error('No free lobby');
   }
@@ -59,8 +61,8 @@ export class Net {
   }
   onMessage(from, d) {
     if (this.closed) return; if (d.k === 'hi') { if (this.role === 'host') this.accept(from, d); else if (this.role === 'client' && this.conns[0] && !this.conns[0].miss) this.iu.sendTo(from, { k: 'at', s: d.s, id: this.conns[0].id }); return; }
-    if (!this.role) { if (['yes', 'no', 'at'].includes(d.k) && this.hand && d.s === this.hand.s) this.hand.f(from, d); return; } const c = this.conns.find((q) => q.id === from); if (!c) return;
-    if (d.h ? d.h !== c.hid : d.s !== c.s) return; c.seen = now();
+    if (!this.role) { if (['yes', 'no', 'at'].includes(d.k) && this.hand && d.s === this.hand.s) this.hand.f(from, d); return; } const c = this.conns.find((q) => q.id === from); const tell = () => { if (this.role === 'host' && (d.k === 'hb' || d.k === 're')) this.iu.sendTo(from, { k: 'bye', s: d.s }); }; if (!c) return tell(); // someone who was away so long that a bot has their seat: tell them to come in again
+    if (d.h ? d.h !== c.hid : d.s !== c.s) return tell(); c.seen = now();
     switch (d.k) {
       case 'f': case 'p': this.take(c, d); if (d.r === 2) c.need = 0; break;
       case 'rs': for (const f of Array.isArray(d.L) ? d.L : []) { if (!c.open) return; this.take(c, { ...f, r: 1 }); } if (d.r === 2) c.need = 0; break;
