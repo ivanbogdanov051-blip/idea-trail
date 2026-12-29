@@ -33,7 +33,8 @@ function place(w) {
   for (let k = 0; k < (w.map.big ? 90 : 40); k++) {
     let n; if (C) { const i = clamp(from + Math.floor(Math.random() * 4), 0, C.length - 2), t = Math.random(), a = C[i], b = C[i + 1]; n = w.nav.nearest({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t }, 5); } else n = N[Math.floor(Math.random() * N.length)]; if (w.map.big && n && !w.players.some((p) => p.hp > 0 && near2(p.pos, n) < 48)) continue;
     if (!n || !n.block.alive || n.y < w.map.killY + 1.2 || w.map.waterY !== undefined && n.y < w.map.waterY + 1 || n.block.role === 'bounce') continue; if (!C && n.e.length < (w.flat ? 2 : 5)) continue;
-    if (w.pups.some((u) => near2(u, n) < 6) || w.players.some((p) => p.hp > 0 && near2(p.pos, n) < 3)) continue; return n;
+    const gap = w.flat ? (a) => Math.hypot(a.x - n.x, a.y - n.y) : (a) => near2(a, n); // seen from the side, higher up is also far away
+    if (w.pups.some((u) => gap(u) < 6) || w.players.some((p) => p.hp > 0 && gap(p.pos) < 3)) continue; return n;
   } return null;
 }
 /** The host's side, once per step. */

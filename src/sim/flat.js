@@ -116,7 +116,7 @@ export const FLAT_MAPS = {
     b.prop('star', x - 2, y + 4.4, 0, [1.6, 1.6, 1.6], 'gold', { anchored: true }); s.floor(x + 1, x + 6, y, 'snow', { hp: 1e9, lock: 1 }); s.back(x + 1, x + 6, y, 1); const low = Math.min(...m.checks.map((c) => c.y)); m.killY = low - 16; m.water = low - 14; s.hills(0, x, (low + y) / 2); return s.done();
   },
   /** A floating island with planks over it. Fall off and you lose a life. */
-  isles(seed) {
+  isles2(seed) {
     const s = new Side(seed, { name: 'Lantern Isles', theme: ['aurora', 'night', 'neon'][seed % 3] }), { b, r, m } = s; s.spots = []; s.floor(-13, 13, 0, r.pick(['snow', 'stone']), { deep: 3 }); s.back(-13, 13, 0, 0.8); hang(s); crates(s, 13);
     for (const q of [-1, 1]) { const h = r.pick([0, 0.8, 1.2]); s.floor(Math.min(q * 16, q * 19), Math.max(q * 16, q * 19), h, 'ice', { deep: 2 }); m.goals.push([q * 17, h, 0]); m.lamps.push([q * 17.5, h + 3, -1.4]); m.movers.push({ kind: 'slide', p: [q * 22.6, 2.4, 0], d: [0, 2.6, 0], rate: 0.11, phase: q * 0.25, mat: 'metal', parts: [{ geo: 'box', s: [2.8, 0.45, 2.6], o: [0, 0, 0] }] }); }
     row4(s, [-11, -4, 4, 11]); s.hills(-24, 24, -4); m.strings.push([-13, 9, -2.4], [0, 8, -2.4], [13, 9, -2.4]); return s.done();
@@ -135,7 +135,7 @@ export const FLAT_MAPS = {
     b.prop('clock', 0, 6.6, -2.6, [2.8, 2.8, 0.8], 'gold', { hp: 1e9, lock: 1, anchored: true }); b.box(0, 4.5, -2.6, 1.2, 2.2, 0.8, 'stone', { lock: 1, hp: 1e9, anchored: true }); m.zone = { x: 0, y: 4.5, z: 0, r: 4.3 }; m.goals.push([0, 4.5, 0]); row4(s, [-17, -14, 14, 17]); s.hills(-24, 24, -2); return s.done();
   },
   /** Up and up while the water rises. */
-  shaft(seed) {
+  shaft2(seed) {
     const s = new Side(seed, { name: 'Frost Tower', theme: ['dusk', 'aurora', 'dawn'][seed % 3], rebuild: 7 }), { b, r, m } = s, N = 24, top = 39, up = top / N; s.floor(-10, 10, 0, 'snow'); s.back(-10, 10, 0, 0.3); let c = 0, d = r.sign();
     for (let i = 1; i < N; i++) { const y = i * up, w = i % 5 === 0 ? 3 : r.i(1, 2), n = c + d * r.i(3, 5); if (n < -7 || n > 7) { d = -d; c += d * r.i(3, 5); } else { c = n; if (r() < 0.3) d = -d; } c = clamp(c, -7, 7); s.plat(c - w, c + w, y, i % 5 === 0 ? 'snow' : r.pick(['plank', 'ice', 'candy']), i % 5 === 0 ? { hp: 120 } : {}); if (i % 5 === 0) { m.checks.push({ x: c, y: y + T, z: 0, yaw: FACE, r: 3 }); m.lamps.push([c, y + 2.6, -1.2]); } if (i % 6 === 3) m.movers.push({ kind: 'slide', p: [d * 11.4, y + 2, 0], d: [0, 3, 0], rate: 0.12, phase: r(), mat: 'metal', parts: [{ geo: 'box', s: [2.6, 0.45, 2.6], o: [0, 0, 0] }] }); }
     s.plat(-4, 4, top, 'gold', { hp: 1e9, lock: 1 }); m.checks.push({ x: 0, y: top + T, z: 0, yaw: FACE, r: 4 }); m.top = top; b.prop('star', 0, top + 1.8, -1, [2, 2, 2], 'gold', { anchored: true });
@@ -146,12 +146,12 @@ export const FLAT_MAPS = {
 /** The games. `like` says whose rules, look and score they use. */
 export const FLAT_MODES = {
   dash2: { name: 'Side dash', like: 'parkour', grade: 'green', map: 'ledges', time: 130, course: true, goal: 'Run right. First to the star wins.', tip: 'Dashes, leaps and grapples skip whole gaps. Jump again in the air to save a fall.' },
-  brawl2: { name: 'Sky brawl', like: 'fight', grade: 'black', map: 'isles', time: 120, lives: 1, goal: 'Last one standing on the islands. Everyone has 3 lives.', tip: 'Big knockback sends people off the edge. Drop through the planks to get away.' },
+  brawl2: { name: 'Sky brawl', like: 'fight', grade: 'black', map: 'isles2', time: 120, lives: 1, goal: 'Last one standing on the islands. Everyone has 3 lives.', tip: 'Big knockback sends people off the edge. Drop through the planks to get away.' },
   gifts2: { name: 'Gift hop', like: 'gifts', grade: 'green', map: 'street', time: 90, goal: 'First to 15 gifts. Getting knocked out drops half.', tip: 'Gifts lie on every floor. Moves that go up save the most time.' },
   hill2: { name: 'Hold the peak', like: 'koth', grade: 'blue', map: 'peak', time: 110, goal: 'Hold the top alone for 25 seconds.', tip: 'Waves, walls and big hits keep the steps clear.' },
   crown2: { name: 'Crown chase', like: 'crown', grade: 'blue', map: 'street', time: 110, goal: 'Wear the crown for 25 seconds in total.', tip: 'The wearer runs slower. Climb, drop and jump off walls to shake them.' },
   rocket2: { name: 'Rocket tag', like: 'bomb', grade: 'black', map: 'street', time: 120, goal: 'Touch someone to pass the lit rocket before it blows.', tip: 'Dashes pass it on. Planks and walls keep it off you.' },
-  tower2: { name: 'Frost tower', like: 'tide', grade: 'black', map: 'shaft', time: 130, course: true, lives: 1, goal: 'The sea is rising. First to the top, or last one dry. Three lives.', tip: 'You can jump up through every plank. Breaking the ones below you slows the others.' },
+  tower2: { name: 'Frost tower', like: 'tide', grade: 'black', map: 'shaft2', time: 130, course: true, lives: 1, goal: 'The sea is rising. First to the top, or last one dry. Three lives.', tip: 'You can jump up through every plank. Breaking the ones below you slows the others.' },
 }; for (const k in FLAT_MODES) Object.assign(FLAT_MODES[k], { flat: true, team: false });
 /** Only what is different from the 3D game of the same kind. */
 export const flatRules = {
