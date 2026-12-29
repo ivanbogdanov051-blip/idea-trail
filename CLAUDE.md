@@ -13,11 +13,13 @@ The 2D platformer lives in `src/sim/flat.js` (maps, games, moves); `world.flat` 
 
 **Languages** (`src/i18n/`): English, Russian, Spanish, Arabic. The code is written in English; `index.js` looks up everything that appears on the page and shows it in the chosen language, so nothing else has to know about languages. A new text needs a row in `screens.js` (or `games.js`, `help.js`); `tests/i18n.test.mjs` fails if it is missing. Names of abilities go through `abilityName`, names of people through `raw`. Typed text is turned into the forge's English by `read.js`, and only that travels to other players. `node tests/dev/langs.mjs out` plays all four languages and takes pictures.
 
+**Demo for videos** (`src/demo.js`, Arena build only): runs instead of the game when `IUArenaRecording` is true before the start. Scenes, beats and `IU-VIDEO.md` must say the same. `src/chance.js` has to stay the first import of `main.js`: it fixes `Math.random` while filming, so two runs give the same pictures. `node tests/dev/demo.mjs out 15 ru` takes pictures.
+
 `build.mjs` swaps those files. Both `net` files must keep the same methods and events.
 
 ## Every release
 
-1. Read https://iuarena.org/students/studio/guide/v1/ru.md again (no login needed) and compare its version with the last one checked: `IU Arena · v1 · 4e809952f68f6c21`. Still missing from that version: the demo mode for videos (`IUArenaDemo`) and `IU-VIDEO.md`.
+1. Read https://iuarena.org/students/studio/guide/v1/ru.md again (no login needed) and compare its version with the last one checked: `IU Arena · v1 · 4e809952f68f6c21`.
 2. `npm run build` writes both builds. A push alone builds nothing, so without this step the old game stays in both places.
 3. `npm test`, then `npm run test:arena`.
 4. Commit `src/`, `index.html` and `arena/` together. `git fetch origin`, then `git push origin HEAD:refs/heads/main`. Never force.

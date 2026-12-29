@@ -1,3 +1,4 @@
+import './chance.js';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { Stage } from './view/stage.js';
 import { Audio } from './view/audio.js';
@@ -72,4 +73,4 @@ class App {
   fillBots() { if (this.ui.kind === 'ffa') return this.wild(); if (this.game) this.game.askFill(); else { const k = this.ui.kind; if (this.net) this.net.close(); this.net = null; const g = this.make(null, 0.6); g.flat = k === 'flat'; g.open(CAP[k]); g.fill(); g.begin(); } }
   leave() { if (this.game) this.game.quit(); else if (this.net) this.net.close(); this.net = null; this.game = null; this.mine = null; this.keep = []; this.menu(); }
 }
-const app = new App(); window.app = app; platform.hooks(app); addEventListener('resize', () => setTimeout(() => app.shift && app.stage && app.shift(), 60)); app.boot();
+const app = new App(); window.app = app; platform.hooks(app); addEventListener('resize', () => setTimeout(() => app.shift && app.stage && app.shift(), 60)); if (!platform.recording(audio)) app.boot();

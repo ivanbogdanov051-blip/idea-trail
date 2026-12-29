@@ -10,5 +10,5 @@ export const saveLang = (c) => { try { c === 'auto' ? localStorage.removeItem(KE
 export const background = (f) => { try { const wk = new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),33)'], { type: 'text/javascript' }))); wk.onmessage = f; } catch {} };
 /** A function that hands out ready-made names, where typed names are not allowed. */
 export const ownName = () => null, nextName = null, safeName = (n) => String(n ?? '').slice(0, 14) || 'Player';
-export const playing = () => {};
+export const playing = () => {}, recording = () => false;
 export const hooks = () => {};

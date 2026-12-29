@@ -1,6 +1,8 @@
 // The game inside IU Arena: progress goes to IU storage, names are the players' IU nicknames, and IU can watch and test the game.
 // Without IU (a preview of these files) a name is picked from a ready-made list.
 import { setLang, lang } from './i18n/index.js';
+import { filming } from './chance.js';
+import { startDemo } from './demo.js';
 const KEY = 'progress.v1', iu = () => globalThis.IUArena, memory = new Map();
 const read = () => { try { const t = iu() ? iu().storage.getItem(KEY) : memory.get(KEY), o = JSON.parse(t || 'null'); return o && o.v === 1 && typeof o === 'object' ? o : null; } catch { return null; } };
 const phone = () => matchMedia('(pointer:coarse)').matches;
@@ -33,6 +35,9 @@ export const roomNames = (players) => { const M = new Map(); for (const p of pla
 export const nextName = (old) => { const L = [...NAMES]; let n = old; while (n === old) n = L[Math.floor(Math.random() * L.length)]; return n; };
 /** A name from another machine: a nickname from this room or one of ours, maybe with a number, or simply Player. */
 export const safeName = (s) => { const t = String(s ?? '').slice(0, 20), b = t.replace(/ \d{1,2}$/, ''); return nicks.has(t) || / \d{1,2}$/.test(t) && [...nicks].some((n) => n.slice(0, 11) === b) || NAMES.has(b) || BOTS.has(b) || /^Bot \d{1,2}$/.test(t) ? t : 'Player'; };
+
+// ───── the demo IU Arena films for videos. Nobody else ever sees it ─────
+export const recording = (audio) => { if (filming) startDemo(audio); return filming; };
 
 // ───── what IU Arena watches ─────
 let last = null; export const playing = (on) => { if (on !== last) { last = on; document.documentElement.dataset.iuPlaying = on ? 'true' : 'false'; } };

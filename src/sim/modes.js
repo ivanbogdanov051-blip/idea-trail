@@ -12,7 +12,7 @@ import { giant } from './giant.js';
 import { OPEN_MODE, openRules } from './open-mode.js';
 import { FLAT_MAPS, FLAT_MODES, flatRules } from './flat.js';
 import { forge } from '../forge/forge.js';
-const MAPS = { ...BASE, ...MORE_MAPS, ...RACE_MAPS, ...RACE_MAPS2, ...FLAT_MAPS, wilds: giant };
+export const MAPS = { ...BASE, ...MORE_MAPS, ...RACE_MAPS, ...RACE_MAPS2, ...FLAT_MAPS, wilds: giant };
 
 export const MODES = {
   fight: { name: 'Fight', grade: 'black', map: 'market', time: 120, team: false, goal: 'Last one standing. Everyone has 3 lives.', tip: 'Weapons, blasts and knockback all work well. Ice water is one step past the edge.' },

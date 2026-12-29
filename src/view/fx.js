@@ -14,7 +14,7 @@ let INK = null; const H0 = new THREE.Color();
 export const ink = (a) => (INK = a && a.pc !== undefined ? a : null);
 export const hue = (h, l = 0.56) => H0.setHSL(((h % 1) + 1) % 1, 0.95, l).getHex();
 const lift = (c) => { H0.set(c); const l = H0.r * 0.3 + H0.g * 0.59 + H0.b * 0.11; return H0.lerp(C1.set(l > 0.6 ? 0xffffff : l < 0.02 ? 0x7a5cff : 0xffffff), l > 0.6 ? 0.6 : 0.42).getHex(); };
-const inks = (a) => { if (a.pc === -1) { const h = performance.now() * 0.0005 + Math.random() * 0.4; return [hue(h), hue(h + 0.16, 0.7)]; } return a.ks || Object.defineProperty(a, 'ks', { enumerable: false, configurable: true, value: [a.pc, a.pc2 !== undefined && a.pc2 !== -1 ? a.pc2 : lift(a.pc)] }).ks; };
+const inks = (a) => { if (a.pc === -1) { const h = shared.uTime.value * 0.5 + Math.random() * 0.4; return [hue(h), hue(h + 0.16, 0.7)]; } return a.ks || Object.defineProperty(a, 'ks', { enumerable: false, configurable: true, value: [a.pc, a.pc2 !== undefined && a.pc2 !== -1 ? a.pc2 : lift(a.pc)] }).ks; };
 export const elc = (el) => { if (INK) return inks(INK); const e = ELEMENTS[el] || ELEMENTS.phys; return el === 'phys' ? [0xfff0d0, 0xffb45a] : [e.col, e.col2]; };
 
 // def: sprite s, size z, grow g, life l, additive a, gravity y, drag d, opacity o, spin w, stretch t, colour 0/1/2 (main, second, white) or hex
