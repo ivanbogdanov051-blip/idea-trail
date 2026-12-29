@@ -6,6 +6,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { BlockView, shared } from './blocks.js';
 import { Sky } from './sky.js';
+import { raw } from '../i18n/index.js';
 import { CharacterView } from './character.js';
 import { Kit, Strip, Decal, Shell, elc, ink, MIX } from './fx.js';
 import { matOf } from '../sim/builds.js';
@@ -159,8 +160,8 @@ export class Stage {
     if (o.av) this.avalanche(o.av, m.dist(w.t), dt);
   }
   /** Someone else, or somebody with new abilities, in this seat. */
-  reseat(p) { if (p.view) { p.view.wear(); p.view.paint(); } const q = this.pl && this.pl.find((x) => x.p === p); if (q) { q.e.firstChild.textContent = p.name; q.e.style.setProperty('--c', '#' + new THREE.Color(this.colorOf(p)).getHexString()); } }
-  plates() { this.pl = this.w.players.filter((p) => !p.me).map((p) => { const e = document.createElement('div'); e.className = 'plate'; e.innerHTML = '<span></span><i><u></u></i>'; e.firstChild.textContent = p.name; e.style.setProperty('--c', '#' + new THREE.Color(this.colorOf(p)).getHexString()); this.layer.appendChild(e); return { e, p, u: e.querySelector('u') }; }); }
+  reseat(p) { if (p.view) { p.view.wear(); p.view.paint(); } const q = this.pl && this.pl.find((x) => x.p === p); if (q) { q.e.firstChild.replaceChildren(raw(p.name)); q.e.style.setProperty('--c', '#' + new THREE.Color(this.colorOf(p)).getHexString()); } }
+  plates() { this.pl = this.w.players.filter((p) => !p.me).map((p) => { const e = document.createElement('div'); e.className = 'plate'; e.innerHTML = '<span></span><i><u></u></i>'; e.firstChild.replaceChildren(raw(p.name)); e.style.setProperty('--c', '#' + new THREE.Color(this.colorOf(p)).getHexString()); this.layer.appendChild(e); return { e, p, u: e.querySelector('u') }; }); }
   platesStep() { if (!this.pl) return; const c = this.cam; for (const { e, p, u } of this.pl) { const d = v2.copy(p.pos).distanceTo(c.position), on = p.hp > 0 && !p.out && !p.st.invis && d < 46; v1.copy(p.pos).setY(p.pos.y + 2.5 * p.scale + (p.mount && !p.mount.morph ? 0.4 : 0)).project(c); if (!on || v1.z > 1 || Math.abs(v1.x) > 1.05 || Math.abs(v1.y) > 1.05) { if (e.on !== 0) { e.style.display = 'none'; e.on = 0; } continue; } if (e.on !== 1) { e.style.display = ''; e.on = 1; } e.style.transform = `translate(${((v1.x + 1) / 2 * this.W).toFixed(1)}px,${((1 - v1.y) / 2 * this.H).toFixed(1)}px) translate(-50%,-100%) scale(${this.flat ? 0.8 : clamp(13 / d, 0.62, 1).toFixed(2)})`; u.style.width = Math.round(p.hp / p.max * 100) + '%'; } }
   // ───── camera ─────
   camera(dt) {

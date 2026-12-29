@@ -56,7 +56,7 @@ function take(w, p, u) {
 /** Every machine: the pick-up itself. Only the finder's machine casts what is inside. */
 export function gotPower(w, ev) {
   const i = w.pups.findIndex((u) => u.id === ev.id), u = w.pups[i], P = POWERS[ev.k], p = w.players[ev.p]; if (i >= 0) w.pups.splice(i, 1); if (!P || !p) return; if (P.st) for (const s in P.st) p.addStatus(s, P.st[s]);
-  const add = ev.x && lend(w, p, String(ev.x)); w.fx.power(p, u || { ...p.pos, k: ev.k }, P, add ? add.name : ''); if (!p.controlled) return; if (P.do) P.do(w, p);
+  const add = ev.x && lend(w, p, String(ev.x)); w.fx.power(p, u || { ...p.pos, k: ev.k }, P, add || null); if (!p.controlled) return; if (P.do) P.do(w, p);
   const act = (mk) => w.emit({ t: 'act', mk, p: p.id, id: p.id + '.' + (w.eid++), m: [p.pos.x, p.pos.y, p.pos.z], d: [Math.sin(p.aimYaw), 0, Math.cos(p.aimYaw)], v: -1, sd: 1 + Math.floor(Math.random() * 1e5) });
   if (P.mk) act(P.mk); if (P.fly) { givePerk(p, P.fly, w.time + P.sec); act({ k: 'gear', tid: P.fly, el: P.el, dur: P.sec, perk: 1 }); p.fuel = 4.5; }
 }

@@ -26,7 +26,7 @@ function fakeArena(cfg) {
   const on = {}, fire = (n, d) => { for (const f of on[n] || []) try { f(d); } catch (e) { setTimeout(() => { throw e; }); } }, box = new Map(Object.entries(cfg.data)), call = (op, a) => globalThis.__stand(JSON.stringify({ me: cfg.me, op, a }));
   globalThis.__sync = (k, v) => box.set(k, v); globalThis.__fire = (L) => { for (const [n, d] of L) fire(n, d); };
   globalThis.IUArena = {
-    gameId: 'local-imitation', playerId: cfg.account, on: (n, f) => { (on[n] ||= []).push(f); },
+    gameId: 'local-imitation', playerId: cfg.account, playerName: cfg.nick, language: cfg.language, on: (n, f) => { (on[n] ||= []).push(f); },
     storage: { getItem: (k) => (box.has(k) ? box.get(k) : null), setItem: (k, v) => { box.set(k, String(v)); if (box.size > 128 || [...box.values()].join('').length > 512 * 1024) throw Error('storage limit'); call('set', { k, v: String(v) }); }, removeItem: (k) => { box.delete(k); call('del', { k }); } },
     join: (o) => call('join', o || {}), leave: () => call('leave'), send: (d) => { const s = JSON.stringify(d); if (s.length + 100 > 8192) throw Error('too long for everyone: ' + s.length); call('send', { d: s }); }, sendTo: (id, d) => { const s = JSON.stringify(d); if (s.length + 100 > 65536) throw Error('too long for one: ' + s.length); call('to', { id, d: s }); },
     roomCode: () => [...crypto.getRandomValues(new Uint8Array(6))].map((b) => b.toString(16).padStart(2, '0')).join('').toUpperCase(),
@@ -36,19 +36,19 @@ function fakeArena(cfg) {
 export class Stand {
   constructor(o = {}) { this.acc = new Map(); this.cl = new Map(); this.rooms = []; this.n = 0; this.dup = o.dup || 0; this.drop = o.drop || 0; this.late = o.late ?? 25; this.live = o.live ?? true; /* does an open tab see what another tab of the same account stored? The guide does not say. */ this.stat = { all: 0, one: 0, chars: 0, most: 0, longest: 0 }; }
   /** Opens the game as an account, in a sandboxed frame like Arena's. */
-  async open(browser, account, { size = 'pc', html = inline(), code, wait = true } = {}) {
+  async open(browser, account, { size = 'pc', html = inline(), code, wait = true, nick, language } = {}) {
     const ctx = await browser.newContext({ ...SIZES[size], serviceWorkers: 'block' }), page = await ctx.newPage(), me = 'p' + ++this.n, errors = [], outside = [], data = Object.fromEntries((this.acc.get(account) || { m: new Map() }).m);
     page.on('pageerror', (e) => errors.push(e.message + ' ' + (e.stack || '').split('\n').slice(1, 4).map((l) => l.trim().slice(0, 90)).join(' < '))); page.on('console', (m) => m.type() === 'error' && errors.push('console: ' + m.text())); await ctx.route('**/*', (r) => { outside.push(r.request().url().slice(0, 80)); return r.abort(); });
-    const c = { me, account, ctx, page, errors, outside, room: null, q: [], off: false, held: [], rate: [], code }; this.cl.set(me, c);
+    const c = { me, account, nick, ctx, page, errors, outside, room: null, q: [], off: false, held: [], rate: [], code }; this.cl.set(me, c);
     await ctx.exposeBinding('__stand', (src, t) => { const { op, a } = JSON.parse(t); this.on(c, op, a); });
     await page.setContent('<meta name="viewport" content="width=device-width, initial-scale=1"><body style="margin:0"><iframe sandbox="allow-scripts allow-pointer-lock" allow="fullscreen; autoplay" style="border:0;width:100vw;height:100vh;display:block"></iframe>');
-    const [f] = await Promise.all([page.waitForEvent('framenavigated', { predicate: (q) => q.url() === 'about:srcdoc' }), page.locator('iframe').evaluate((e, t) => { e.srcdoc = t; }, html.replace('<head>', () => `<head><script>(${fakeArena})(${JSON.stringify({ me, account, data })})</script>`))]);
+    const [f] = await Promise.all([page.waitForEvent('framenavigated', { predicate: (q) => q.url() === 'about:srcdoc' }), page.locator('iframe').evaluate((e, t) => { e.srcdoc = t; }, html.replace('<head>', () => `<head><script>(${fakeArena})(${JSON.stringify({ me, account, data, nick, language })})</script>`))]);
     c.f = f; await f.waitForLoadState(); if (wait) await f.waitForFunction(() => app.up, null, { timeout: 60000 }); return c;
   }
   async close(c) { this.leave(c); this.cl.delete(c.me); await c.ctx.close(); }
 
   fire(c, name, d) { if (!c || !this.cl.has(c.me)) return; c.q.push([name, d]); if (c.busy) return; c.busy = 1; setTimeout(() => { const L = c.q.splice(0); c.busy = 0; c.f.evaluate((x) => globalThis.__fire(x), L).catch(() => {}); }, this.late); }
-  tell(r) { for (const c of r.list) if (!c.off) this.fire(c, 'room', { self: c.me, players: r.list.map((q) => ({ id: q.me })), host: r.list[0].me, mode: r.mode, limit: r.limit }); }
+  tell(r) { for (const c of r.list) if (!c.off) this.fire(c, 'room', { self: c.me, players: r.list.map((q) => ({ id: q.me, playerName: q.nick })), host: r.list[0].me, mode: r.mode, limit: r.limit }); }
   on(c, op, a) {
     if (op === 'set') { const s = this.acc.get(c.account) || { m: new Map(), rev: 0 }; this.acc.set(c.account, s); s.m.set(a.k, a.v); s.rev++; if (this.live) for (const q of this.cl.values()) if (q !== c && q.account === c.account) q.f.evaluate(([k, v]) => globalThis.__sync(k, v), [a.k, a.v]).catch(() => {}); return this.fire(c, 'saved', { rev: s.rev }); } if (op === 'del') { const s = this.acc.get(c.account); if (s) s.m.delete(a.k); return; }
     if (op === 'leave') return this.leave(c);

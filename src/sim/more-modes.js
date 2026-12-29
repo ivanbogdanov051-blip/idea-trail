@@ -56,7 +56,7 @@ export const moreRules = (Mode, elim) => {
     },
     chaos: {
       init() { this.own = this.w.players.map((p) => p.kit(4)); this.next = 0; }, rules() { if (this.w.t >= this.next) { this.next = this.w.t + 20; const a = surprise(); let b = a; for (let i = 0; i < 8 && b === a; i++) b = surprise(); this.w.emit({ t: 'ev', k: 'swap', d: [a, b] }); } this.s.n = Math.ceil(this.next - this.w.t); },
-      event(ev) { say.call(this, ev); if (ev.k === 'swap') { const S = ev.d.slice(0, 2).map((t) => String(t).slice(0, 160)); this.w.players.forEach((p, i) => p.setSpecs([...this.own[i].filter((s) => s.starter), ...S.map((t) => forge(t)), ...this.own[i].filter((s) => !s.starter)])); this.w.fx.swapped(S.map((t) => forge(t).name)); } },
+      event(ev) { say.call(this, ev); if (ev.k === 'swap') { const S = ev.d.slice(0, 2).map((t) => String(t).slice(0, 160)); this.w.players.forEach((p, i) => p.setSpecs([...this.own[i].filter((s) => s.starter), ...S.map((t) => forge(t)), ...this.own[i].filter((s) => !s.starter)])); this.w.fx.swapped(S.map((t) => forge(t))); } },
       onKO(q, p) { if (p) { p.score++; if (p.score >= 6) return this.win([p.id], 'Six knockouts'); } this.back(q, 2); }, row: (p) => p.score + ' / 6', hint() { return this.s.n > 0 && this.s.n <= 5 ? 'New powers in ' + this.s.n : ''; },
     },
     giant: {

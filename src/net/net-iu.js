@@ -4,7 +4,7 @@
 // Messages are bundled about 20 times a second. Every bundle is numbered: repeats are dropped and lost ones are asked for again.
 import { color } from '../colors.js';
 import { cleanStyle } from '../style.js';
-import { safeName, pulse } from '../platform-iu.js';
+import { safeName, roomNames, pulse } from '../platform-iu.js';
 export const CAP = { quad: 4, duo: 2, ffa: 10, flat: 4 };
 export const setPeerOptions = () => {};
 const SLOTS = 10, GAP = 50, ALL = 7000, ONE = 50000, KEEP = 60000, HOLD = 20000, now = () => performance.now(), wait = (ms) => new Promise((r) => setTimeout(r, ms)), key = () => Math.random().toString(36).slice(2, 9);
@@ -45,7 +45,7 @@ export class Net {
     for (const n of [...Array(old).keys(), old]) { const r = await this.enter(n); if (this.closed) return; if (r === 'joined') { clearInterval(this.probe); break; } if (r === 'host') { this.role = 'host'; this.slot = n; break; } } this.busy = 0; if (!this.role) this.ev.lost();
   }
   onRoom(r) {
-    if (!r || r.mode !== this.mode) return; const back = this.off, self = this.room && this.room.self; this.room = { self: r.self, host: r.host, players: (r.players || []).map((p) => p.id) };
+    if (!r || r.mode !== this.mode) return; this.nicks = roomNames(r.players); const back = this.off, self = this.room && this.room.self; this.room = { self: r.self, host: r.host, players: (r.players || []).map((p) => p.id) };
     for (const c of this.conns) { if (this.room.players.includes(c.id)) c.miss = 0; else c.miss ||= now(); } if (!back) return; this.off = 0; for (const c of this.conns) c.seen = now(); if (this.ev.offline) this.ev.offline(false); if (self && self !== r.self) return this.role === 'client' ? this.gone(this.conns[0]) : 0; for (const c of [...this.conns]) this.ask(c); this.hbs(); this.flush();
   }
   onOffline() { if (this.off) return; this.off = now(); if (this.role && this.ev.offline) this.ev.offline(true); }
@@ -56,7 +56,7 @@ export class Net {
   accept(from, d) {
     const old = this.conns.find((c) => c.id === from); if (old && old.s === d.s) return this.iu.sendTo(from, { k: 'yes', s: d.s, h: this.id, b: old.b0 }); if (old) this.gone(old);
     if (this.closed || !this.open || this.conns.length >= CAP[this.kind] - 1) return this.iu.sendTo(from, { k: 'no', s: d.s }); const m = d.meta || {};
-    this.flush(); const c = this.conn(from, String(d.s)); c.b0 = this.bn; c.meta = { name: safeName(m.name), look: color(m.look), sty: cleanStyle(m.sty), starter: String(m.starter || ''), specs: (Array.isArray(m.specs) ? m.specs : []).slice(0, 6).map((t) => String(t).replace(/[\u0000-\u001f<>]/g, ' ').slice(0, 160)) };
+    this.flush(); const c = this.conn(from, String(d.s)); c.b0 = this.bn; c.meta = { name: this.nicks && this.nicks.get(from) || safeName(m.name), look: color(m.look), sty: cleanStyle(m.sty), starter: String(m.starter || ''), specs: (Array.isArray(m.specs) ? m.specs : []).slice(0, 6).map((t) => String(t).replace(/[\u0000-\u001f<>]/g, ' ').slice(0, 160)) };
     this.conns.push(c); this.iu.sendTo(from, { k: 'yes', s: d.s, h: this.id, b: c.b0 }); this.ev.join(c);
   }
   onMessage(from, d) {

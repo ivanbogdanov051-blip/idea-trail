@@ -19,6 +19,10 @@ Matchmaking uses the free public PeerJS service. Players then connect directly t
 
 Add `?room=anything` to the link to keep a group of friends in their own lobbies.
 
+## Languages
+
+English, Russian, Spanish and Arabic. The game starts in the language of the browser. Change it at any time on the first screen or in the pause, also in the middle of an online match; everyone sees their own language. Abilities can be typed in all four, for example `огненный меч`, `espada de fuego` or `سيف نار`.
+
 ## Controls
 
 | | Keyboard and mouse | Touch |
@@ -115,7 +119,7 @@ Wooden things catch fire from fire attacks, the flames spread to the next plank 
 
 ## IU Arena
 
-`arena/index.html` is the same game packed for IU Arena: it saves through IU storage and plays online through IU rooms instead of PeerJS, and nothing is loaded from other sites. `npm run build` makes it together with `index.html`, and `npm run test:arena` checks it (needs `npx playwright-core install chromium` once). Names are picked from a list there, and `?room=` links only work on the website. The release steps are in `CLAUDE.md`.
+`arena/index.html` is the same game packed for IU Arena: it saves through IU storage and plays online through IU rooms instead of PeerJS, and nothing is loaded from other sites. `npm run build` makes it together with `index.html`, and `npm run test:arena` checks it (needs `npx playwright-core install chromium` once). Names are the players' IU nicknames there, and `?room=` links only work on the website. The release steps are in `CLAUDE.md`.
 
 ## Build and test
 

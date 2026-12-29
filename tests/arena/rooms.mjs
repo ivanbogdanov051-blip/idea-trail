@@ -9,12 +9,12 @@ const see = (c, f, a) => c.f.evaluate(f, a), wait = (c, f, a, ms = 45000) => c.f
 const info = (c) => see(c, () => app.game && app.game.w && ({ my: app.game.my, seed: app.game.w.seed, seats: app.game.seats.map((q) => q.name + (q.bot ? '*' : '')).join(' | ') + ' / ' + app.game.w.players.map((q) => q.specs.map((x) => x.name).join(', ')).join(' | ') })), humans = (n) => app.game && app.game.w && app.game.phase === 'live' && app.game.seats.filter((q) => !q.bot).length === n;
 
 // ───── duel: a computer and a phone ─────
-let A = await open('a'), B = await open('b', { size: 'phone' });
+let A = await open('a', { nick: 'Мирон 7' }), B = await open('b', { size: 'phone', nick: 'سارة' });
 await A.f.click('.sign:has-text("Duel")'); ok(await wait(A, () => app.net && app.net.role === 'host'), 'the first one in a duel waits for a rival'); await B.f.locator('.sign:has-text("Duel")').tap();
 ok(await wait(A, () => app.game.phase === 'forge') && await wait(B, () => app.game && app.game.phase === 'forge'), 'the second one comes in and the match begins');
 const C = await open('c'); await C.f.click('.sign:has-text("Duel")'); ok(await wait(C, () => app.net && app.net.role === 'host') && await see(A, () => app.net.conns.length) === 1, 'the room is full: a third one gets another lobby and disturbs nobody'); await close(C);
 await A.f.fill('#idea', 'fire sword swipe'); await A.f.click('text=Lock it in'); await B.f.fill('#idea', 'ice spear throw'); await B.f.locator('text=Lock it in').tap();
-ok(await wait(A, () => app.game.phase === 'live') && await wait(B, () => app.game.phase === 'live'), 'both are in the round'); const a = await info(A), c = await info(B); ok(a.seed === c.seed && a.seats === c.seats, `same map, seats and abilities: ${a.seats}`);
+ok(await wait(A, () => app.game.phase === 'live') && await wait(B, () => app.game.phase === 'live'), 'both are in the round'); const a = await info(A), c = await info(B); ok(a.seed === c.seed && a.seats === c.seats, `same map, seats and abilities: ${a.seats}`); ok(a.seats.startsWith('Мирон 7 | سارة /'), 'both see the IU nicknames of both');
 ok(await wait(A, () => app.game.w.players[1].buf.length > 0, null, 5000) && await wait(B, () => app.game.w.players[0].buf.length > 0, null, 5000), `movements travel both ways (${await see(A, () => app.game.prev.at(-1))})`);
 await see(A, () => app.game.w.mode.win([1], 'Test')); ok(await wait(B, () => app.game.phase === 'over' && app.game.seats[1].wins === 1), 'the result reaches the other one once, although messages repeat');
 await A.f.waitForSelector('#idea', { timeout: 30000 }); ok(await wait(B, () => app.game.phase === 'forge' && app.game.seats[1].wins === 1), 'and the next round begins for both');
