@@ -11,6 +11,7 @@ import { climbRope } from './fields.js';
 import { stepLoan } from './powers.js';
 import { crash } from './alive.js';
 import { MOVES, POSES, TRACKS, stepPath } from './pack-acts.js';
+import { plank, treads, tricks } from './flat.js';
 import { TRIPS, stepTrip, endTrip, perkSpeed, perkStep, perkJump, keepPerks, lasting, remember } from './travel.js';
 
 const NONE = {};
@@ -25,7 +26,7 @@ export class Player {
     const R = w.R, bd = (this.controlled ? R.RigidBodyDesc.dynamic().lockRotations() : R.RigidBodyDesc.kinematicPositionBased()).setCanSleep(false).setCcdEnabled(true);
     this.body = w.phys.createRigidBody(bd);
     this.col = w.phys.createCollider(R.ColliderDesc.capsule(0.35, 0.33).setMass(75).setFriction(0).setFrictionCombineRule(R.CoefficientCombineRule.Min).setRestitution(0).setCollisionGroups(G.player), this.body);
-    w.owner.set(this.col.handle, { player: this }); this.ball = new R.Ball(0.24);
+    w.owner.set(this.col.handle, { player: this }); this.ball = new R.Ball(0.24); if (w.flat) { this.col.setActiveHooks(R.ActiveHooks.FILTER_CONTACT_PAIRS); this.sole = (c) => { const o = w.owner.get(c.handle ?? c); return !plank(o) || treads(this, o.block); }; }
   }
   /** Everything that changes how this player's hits and blocks work, from all abilities together. */
   get mods() { if (this.w.mode && this.w.mode.noAbilities) return NONE; if (this.modK !== this.specs) { this.modK = this.specs; this.modV = {}; for (const s of this.specs) if (s && s.mods) for (const k of s.mods) this.modV[k] = 1; } return this.modV; }
@@ -33,7 +34,7 @@ export class Player {
   kit(n) { const S = this.specs.filter((s) => s.starter), L = this.specs.filter((s) => !s.starter); return [...S, ...(n ? L.slice(-n) : [])]; }
   get alive() { return this.hp > 0 && !this.out; }
   eye(out = V()) { return out.copy(this.pos).setY(this.pos.y + (this.fpv ? 1.86 : 1.5) * this.scale); }
-  spawnAt(pos, yaw) {
+  spawnAt(pos, yaw) { this.dropT = this.jg = 0;
     if (this.rag) { this.rag.free(); this.rag = null; }
     this.pos.copy(pos); this.vel.set(0, 0, 0); this.yaw = this.aimYaw = yaw; this.aimPitch = 0; this.hp = this.max; this.koed = false; this.out = false; this.st = {}; this.safe = 1.6; this.mv = null; this.flyM = null; this.fuel = 4.5; this.flyT = 0; this.tapGo = null; this.charging = null; this.inst.length = 0; this.dot = 0; this.perk = null; this.hist = []; this.mark = null; this.gearM = null; this.run = 0; this.scale = 1; this.guard = 100; this.blk = null; this.lad = null; this.buf.length = 0; this.getup = 0; this.held = this.drv = this.ctl = this.riding = null; this.pch = 0; this.rope = null; this.fld = null;
     this.body.setEnabled(true); this.col.setEnabled(true); this.body.setTranslation({ x: pos.x, y: pos.y + 1.05, z: pos.z }, true); if (this.controlled) this.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
@@ -101,13 +102,13 @@ export class Player {
     this.started = true; if (this.push && this.push.lengthSq() > 0) { const f = this.push; this.vel.add(f); if (f.y > 2) { this.ground = false; this.jg = 0.12; } f.set(0, 0, 0); }
     const F = this.fld && this.fld.t > w.time - 0.04 ? this.fld : null;
     const frozen = this.st.freeze || this.st.stun || !w.live && !w.sandbox, rooted = frozen || this.st.root;
-    let ix = frozen ? 0 : I.x, iz = frozen ? 0 : I.z; if (this.st.confuse) { ix = -ix; iz = -iz; } if (rooted) ix = iz = 0;
+    let ix = frozen ? 0 : I.x, iz = frozen || w.flat ? 0 : I.z; if (this.st.confuse) { ix = -ix; iz = -iz; } if (rooted) ix = iz = 0;
     const il = Math.hypot(ix, iz); if (il > 1) { ix /= il; iz /= il; }
     if (this.guard <= 0) this.tired = true; else if (this.guard > 30) this.tired = false; this.setBlock(!!I.block && !frozen && !this.tired && !this.mv && !this.beam && !this.charging && !this.climb && !this.lad && !I.punch && !I.ab.some(Boolean) && !(this.anim.face && this.anim.t < this.anim.d * 0.6));
     // feel for the ground
     if (this.jg > 0) this.jg -= dt; if (this.kbT > 0) this.kbT -= dt;
     const was = this.ground, plat = c.set(0, 0, 0); let gy = -1e9, nrm = null, on = null;
-    const hit = this.jg > 0 ? null : w.phys.castShape({ x: this.pos.x, y: this.pos.y + 1, z: this.pos.z }, ID, DOWN, this.ball, 0, 1.6, true, undefined, G.qStatic);
+    const hit = this.jg > 0 ? null : w.phys.castShape({ x: this.pos.x, y: this.pos.y + 1, z: this.pos.z }, ID, DOWN, this.ball, 0, 1.6, true, undefined, G.qStatic, undefined, undefined, this.sole);
     if (hit) { gy = this.pos.y + 1 - hit.time_of_impact - 0.24; on = w.owner.get(hit.collider.handle); const r = w.ray({ x: this.pos.x, y: this.pos.y + 0.7, z: this.pos.z }, DOWN, 1.5, G.qStatic); nrm = r && r.o === on ? r.n : null; }
     const snap = was ? 0.38 : 0.06, wasV = this.vel.y; this.ground = !!hit && gy > this.pos.y - snap && (!nrm || nrm.y > 0.55) && (was || this.vel.y < 1.5);
     this.nrm = nrm; this.on = this.on || []; this.floor = this.ground ? on : null;
@@ -129,10 +130,11 @@ export class Player {
     if (I.jump && !this.pj) this.jb = 0.13; this.pj = I.jump; if (this.jb > 0) this.jb -= dt;
     if (blk && blk.role === 'bounce' && this.ground) { this.vel.y = blk.pow || 17; this.ground = false; this.jg = 0.2; w.fx.bounce(this, blk); this.play('leap', 0.7); }
     else if (blk && blk.role === 'boost') { this.vel.x = damp(this.vel.x, blk.dir[0] * blk.pow, 9, dt); this.vel.z = damp(this.vel.z, blk.dir[2] * blk.pow, 9, dt); if (w.fx.boost) w.fx.boost(this); }
-    if (this.jb > 0 && this.coy > 0 && !rooted && !this.mv) { this.vel.y = JUMP_V * (ride ? 1.02 : 1) * (this.perk ? perkJump(this) : 1) * (F ? F.j : 1) + Math.max(0, plat.y); this.vel.x += plat.x; this.vel.z += plat.z; this.ground = false; this.coy = 0; this.jb = 0; this.jg = 0.16; w.fx.jump(this); w.send({ t: 'jp', p: this.id }); this.trigger('jump'); }
+    if (this.jb > 0 && this.coy > 0 && !rooted && !this.mv) { this.vel.y = JUMP_V * (ride ? 1.02 : 1) * (this.perk ? perkJump(this) : 1) * (F ? F.j : 1) + Math.max(0, plat.y); this.vel.x += plat.x; this.vel.z += plat.z; this.ground = false; this.coy = 0; this.jb = 0; this.jg = 0.16; w.fx.jump(this); w.send({ t: 'jp', p: this.id }); this.hop = 1; this.trigger('jump'); }
+    if (w.flat) tricks(this, I, ix, dt);
     // grab ledges
     if (!this.ground && !this.mv && il > 0.3 && this.vel.y < 4.5 && !this.climb) { const L = Math.hypot(ix, iz), dx = ix / L, dz = iz / L, f = w.ray({ x: this.pos.x, y: this.pos.y + 0.75, z: this.pos.z }, { x: dx, y: 0, z: dz }, 0.75, G.qStatic) || w.ray({ x: this.pos.x, y: this.pos.y + 0.15, z: this.pos.z }, { x: dx, y: 0, z: dz }, 0.75, G.qStatic);
-      if (f && Math.abs(f.n.y) < 0.4) { const px = this.pos.x + dx * (f.d + 0.32), pz = this.pos.z + dz * (f.d + 0.32), g = w.ray({ x: px, y: this.pos.y + 1.95, z: pz }, DOWN, 1.75, G.qStatic); if (g && g.d > 0.02 && g.n.y > 0.7 && !w.ray({ x: this.pos.x, y: this.pos.y + 1.1, z: this.pos.z }, { x: 0, y: 1, z: 0 }, Math.max(0.1, 2.35 - g.d), G.qStatic)) { this.climb = { t: 0, y: this.pos.y + 1.95 - g.d, x: dx, z: dz }; this.play('climb', 0.42); } } }
+      if (f && Math.abs(f.n.y) < 0.4 && !(w.flat && plank(f.o))) { const px = this.pos.x + dx * (f.d + 0.32), pz = this.pos.z + dz * (f.d + 0.32), g = w.ray({ x: px, y: this.pos.y + 1.95, z: pz }, DOWN, 1.75, G.qStatic); if (g && g.d > 0.02 && g.n.y > 0.7 && !w.ray({ x: this.pos.x, y: this.pos.y + 1.1, z: this.pos.z }, { x: 0, y: 1, z: 0 }, Math.max(0.1, 2.35 - g.d), G.qStatic)) { this.climb = { t: 0, y: this.pos.y + 1.95 - g.d, x: dx, z: dz }; this.play('climb', 0.42); } } }
     if (this.climb) { const k = this.climb; k.t += dt; if (this.pos.y < k.y + 0.02 && k.t < 0.6) { this.vel.set(k.x * 0.6, 6.4, k.z * 0.6); grav = 0; } else { this.vel.set(k.x * 4.2, 1.2, k.z * 4.2); if (k.t > 0.5 || this.pos.y >= k.y) { if ((k.o = (k.o || 0) + dt) > 0.12) this.climb = null; } } this.ground = false; }
     grav = this.ladder(ix, iz, il, dt, grav);
     if (this.w.ropes || this.rope) grav = climbRope(this, ix, iz, il, dt, grav);

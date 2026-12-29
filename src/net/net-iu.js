@@ -5,7 +5,7 @@
 import { color } from '../colors.js';
 import { cleanStyle } from '../style.js';
 import { safeName, pulse } from '../platform-iu.js';
-export const CAP = { quad: 4, duo: 2, ffa: 10 };
+export const CAP = { quad: 4, duo: 2, ffa: 10, flat: 4 };
 export const setPeerOptions = () => {};
 const SLOTS = 10, GAP = 50, ALL = 7000, ONE = 50000, KEEP = 60000, HOLD = 20000, now = () => performance.now(), wait = (ms) => new Promise((r) => setTimeout(r, ms)), key = () => Math.random().toString(36).slice(2, 9);
 let cur = null, wired = false, away = false;

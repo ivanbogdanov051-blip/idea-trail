@@ -9,6 +9,8 @@ One game, two builds from the same source in `src/`. Never copy the game or edit
 | Online | `src/net/net.js`, PeerJS | `src/net/net-iu.js`, IU rooms |
 | Names | typed | picked from a ready-made list, because strangers see them |
 
+The 2D platformer lives in `src/sim/flat.js` (maps, games, moves); `world.flat` tells the rest of the code that everyone stays on the plane z = 0. Its games are in `FLAT_IDS`, not in `MODE_IDS`.
+
 `build.mjs` swaps those files. Both `net` files must keep the same methods and events.
 
 ## Every release
@@ -27,4 +29,5 @@ GitHub Pages shows the new website a minute or two after the push. IU Arena read
 - Names for strangers come from the list only. Text that players type never reaches another screen: only names made of known words do.
 - Children play it: no insults, gambling, alcohol, drugs or realistic cruelty in words, ideas and pictures.
 - Players decide the results among themselves (the host runs the match). There are no coins, records or prizes. If any are added they need a server rule from IU.
+- `tests/arena/parity.mjs` compares the Arena files with the present `index.html`. `ORIG=8e0b774` compares with the game from before the Arena version.
 - `tests/arena/stand.mjs` is a local imitation of IU Arena written from the guide. Say so whenever you report its results.

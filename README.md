@@ -10,6 +10,7 @@ To play online with friends, host that one file anywhere that serves static file
 
 - **Find a lobby** starts when 4 players are in. Anyone waiting can press "Start now with bots".
 - **Duel** starts when 2 players are in.
+- **2D platformer** is the same game seen from the side, online for up to 4 or against bots.
 - **Play with bots** starts right away and works offline.
 
 - **Free for all** drops you into one giant map that never closes. Join and leave whenever you like; bots fill the empty places, and every knockout lets you make one more ability. When you fall you lose every ability you made and keep only your starting one.
@@ -34,6 +35,20 @@ Add `?room=anything` to the link to keep a group of friends in their own lobbies
 A gamepad also works.
 
 Blocking stops most of the damage from the front and slowly wears your guard down. Raise it just before a hit lands and it is a perfect block: no damage, and whoever swung at you is stunned. A guard that runs out breaks and leaves you open for a moment.
+
+## 2D platformer
+
+Everyone runs, jumps and fights on one flat sheet, with the same forge, the same powers and the same breakable maps. A match draws from seven games: Side dash (an obstacle course), Sky brawl, Gift hop, Hold the peak, Crown chase, Rocket tag and Frost tower (climb before the cold water reaches you). They are played on five kinds of map that are built anew every time.
+
+| | Keyboard and mouse | Touch |
+|---|---|---|
+| Walk | A and D or the left and right arrows | Left thumb |
+| Jump, and again in the air | Space, W or up | Jump |
+| Drop through a plank | S or down | Pull the stick down |
+| Jump off a wall | Push against it and jump | The same |
+| Aim | The mouse pointer | Drag on the right or on an ability button. Without that it aims at the nearest rival ahead |
+
+A short tap is a small hop. Everything else is the same as in 3D.
 
 ## Your look
 

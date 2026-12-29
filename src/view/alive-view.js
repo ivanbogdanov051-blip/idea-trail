@@ -26,7 +26,8 @@ export const ALIVE_HOOKS = {
   },
   aliveStep(dt) {
     const w = this.w, K = this.kit, cam = this.cam.position, X = weather(w.time, w.map.seed || 1, this.wx); X.off.x += X.x * 5.2 * dt; X.off.z += X.z * 5.2 * dt;
-    const U = this.sky.snow.material.uniforms; U.off.value.copy(X.off); this.sky.squall(X.squall); if (this.scene.fog) this.scene.fog.density = this.fogD * (1 + X.squall * (w.map.big ? 0.6 : 2.4)); this.audio.wind && this.audio.wind(0.25 + X.k * 0.75);
+    // the side camera stands far back, so its fog is thinner
+    const U = this.sky.snow.material.uniforms; U.off.value.copy(X.off); this.sky.squall(X.squall); if (this.scene.fog) this.scene.fog.density = w.flat ? this.fogD * (1 + X.squall * 1.2) * Math.min(1, 18 / this.dist) : this.fogD * (1 + X.squall * (w.map.big ? 0.6 : 2.4)); this.audio.wind && this.audio.wind(0.25 + X.k * 0.75);
     if (X.squall > 0.25 && R() < dt * 40 * X.squall) K.pt.burst('snow', v1.set(cam.x + (R() - 0.5) * 26 - X.x * 9, cam.y + (R() - 0.6) * 7, cam.z + (R() - 0.5) * 26 - X.z * 9), 1.4, 15, 0.45, v2.set(X.x, 0.02, X.z).normalize(), 0.08, 0.6);
     const f = Math.floor(X.k * 2.2) > Math.floor((this.wk || 0) * 2.2); this.wk = X.k; if (f) for (const d of w.debris) { if (d.home0) continue; const l = d.bd.linvel(), t = d.bd.translation(); if (Math.abs(l.y) < 0.6 && d.sz[0] * d.sz[1] * d.sz[2] < 0.12 && Math.hypot(t.x - cam.x, t.z - cam.z) < 40) d.bd.setLinvel({ x: l.x + X.x * 3 * R(), y: l.y + 1.1 * R(), z: l.z + X.z * 3 * R() }, true); } // a gust picks up the small pieces
     if (w.fires.size) { const n = Math.min(1, 9 / w.fires.size); let near = null, nd = 30; for (const [b, q] of w.fires) { const d = b.p.distanceTo(cam); if (d < nd) { nd = d; near = b; } if (d > 55) continue; this.blocks.char(b, Math.min(1, q.t / 4)); const a = Math.min(1, q.t * 1.5), side = R() < 0.5, x = side ? Math.sign(R() - 0.5) * b.e.x : (R() - 0.5) * 2 * b.e.x, z = side ? (R() - 0.5) * 2 * b.e.z : Math.sign(R() - 0.5) * b.e.z;

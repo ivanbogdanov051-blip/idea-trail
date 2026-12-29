@@ -11,6 +11,7 @@ import { gapTo } from './builds.js';
 import { warp, stepLifts } from './travel.js';
 import { stepPowers, gotPower } from './powers.js';
 import { heat, setFire, slammed, stepFires } from './alive.js';
+import { snap, hold, flatten, hooks } from './flat.js';
 
 export const MATS = { snow: { hp: 26, d: 0.5 }, ice: { hp: 40, d: 0.9 }, wood: { hp: 42, d: 0.6 }, plank: { hp: 38, d: 0.6 }, brick: { hp: 70, d: 1.6 }, stone: { hp: 85, d: 2 }, metal: { hp: 130, d: 2.4 }, roof: { hp: 48, d: 0.8 }, plaster: { hp: 55, d: 1.1 }, candy: { hp: 45, d: 0.8 }, gold: { hp: 90, d: 3 }, glass: { hp: 14, d: 1 }, cloth: { hp: 20, d: 0.3 }, green: { hp: 30, d: 0.4 }, rock: { hp: 1e9, d: 3 } };
 // Hitting someone who already carries one element with another sets off a reaction.
@@ -39,7 +40,7 @@ export class World {
   constructor(R, { map, mode, players, seed = 1, fx, host = true, send, debris = 0, nav = true }) {
     Object.assign(this, { R, map, fx: fx || nullFx, host, send: send || (() => {}), maxDebris: debris, seed });
     this.rand = rng(seed ^ 0x5f3759df); this.t = 0; this.time = 0; this.live = false; this.eid = 0;
-    this.phys = new R.World({ x: 0, y: -24, z: 0 }); this.phys.timestep = 1 / 60;
+    this.phys = new R.World({ x: 0, y: -24, z: 0 }); this.phys.timestep = 1 / 60; this.flat = !!map.flat; if (this.flat) { this.hooks = hooks(this); this.queue = new R.EventQueue(true); } /* the physics only asks the hooks when it also gets a queue */
     this.owner = new Map(); this.blocks = []; this.movers = []; this.debris = []; this.effects = []; this.walls = []; this.grid = new Map(); this.dead = new Set(); this.later = []; this.fires = new Map();
     this.players = []; this.minions = []; this.sig = []; this.pups = [];
     for (const d of map.blocks) this.addBlock(d);
@@ -148,7 +149,7 @@ export class World {
   }
   poseMover(o, t) {
     const a = (t * (o.rate || 1) + (o.phase || 0)) * Math.PI * 2; o.rot.identity(); o.pos.set(...o.p);
-    if (o.kind === 'slide') { const k = Math.sin(a); o.pos.x += o.d[0] * k; o.pos.y += o.d[1] * k; o.pos.z += o.d[2] * k; } else if (o.kind === 'spin') o.rot.setFromAxisAngle(v2.set(0, 1, 0), a); else if (o.kind === 'swing') o.rot.setFromAxisAngle(v2.set(...(o.axis || [0, 0, 1])), Math.sin(a) * (o.arc || 1));
+    if (o.kind === 'slide') { const k = Math.sin(a); o.pos.x += o.d[0] * k; o.pos.y += o.d[1] * k; o.pos.z += o.d[2] * k; } else if (o.kind === 'wheel') o.rot.setFromAxisAngle(v2.set(0, 0, 1), a); else if (o.kind === 'spin') o.rot.setFromAxisAngle(v2.set(0, 1, 0), a); else if (o.kind === 'swing') o.rot.setFromAxisAngle(v2.set(...(o.axis || [0, 0, 1])), Math.sin(a) * (o.arc || 1));
     if (o.kind === 'roll') { const P = this.map.path, L = P[P.length - 1][3], f = (((t * o.rate + o.phase) % 1) + 1) % 1, d = L + 4 - f * (L + 8), q = along(P, clamp(d, 0, L)), h = Math.sin(d * 0.9 + o.phase * 40) ** 2 * 0.35; o.pos.set(q.x + Math.cos(q.yaw) * o.off, q.y + o.rad + h, q.z - Math.sin(q.yaw) * o.off); o.rot.setFromAxisAngle(v2.set(Math.cos(q.yaw), 0, -Math.sin(q.yaw)), d / o.rad); }
     if (o.yaw) o.rot.premultiply(q1.setFromAxisAngle(v2.set(0, 1, 0), o.yaw));
   }
@@ -249,19 +250,19 @@ export class World {
   /** Regrow the floor under a spawn point at once so nobody respawns over a hole. */
   mend(o, r) { for (const b of this.near(o, r)) if (!b.alive && b.timer < 1e8 && b.p.y - b.e.y < o.y) { b.forming = 0; b.alive = true; b.hp = b.max; b.col.setEnabled(true); this.dead.delete(b); this.fx.formed(b); for (const d of this.debris.filter((x) => x.b === b)) this.dropDebris(d); } }
   wait(s, f) { this.later.push([this.time + s, f]); }
-  add(e) { this.effects.push(e); this.fx.attach(e); return e; }
+  add(e) { if (this.flat) flatten(e, 1); this.effects.push(e); this.fx.attach(e); return e; }
   step(dt = 1 / 60) {
     this.time += dt; if (this.live) this.t += dt; if (this.navJob && this.navJob.work(this.navMs || 5)) { this.nav = this.navJob; this.navJob = null; }
     for (let i = this.later.length - 1; i >= 0; i--) if (this.later[i][0] <= this.time) this.later.splice(i, 1)[0][1]();
     this.stepMovers(dt); stepFires(this, dt); if (this.map.lifts) stepLifts(this, dt); if (this.map.zones) stepZones(this, dt);
-    for (const p of this.players) { if (p.brain && (this.live || this.sandbox)) p.brain.update(dt); this.cur = p; p.step(dt); }
+    for (const p of this.players) { if (p.brain && (this.live || this.sandbox)) p.brain.update(dt); this.cur = p; if (this.flat) { snap(p); p.step(dt); hold(p); } else p.step(dt); }
     this.minions.length = 0; for (const e of this.effects) if (e.units) for (const u of e.units) if (u.hp > 0) this.minions.push(u);
-    for (let i = this.effects.length - 1; i >= 0; i--) { const e = this.effects[i]; e.t += dt; this.cur = e.p; this.curEl = e.a && e.a.el; if (!e.dead) e.update(dt); this.curEl = null; if (e.dead || e.t > e.life) { e.dead = true; if (e.finish) e.finish(); this.fx.detach(e); this.effects.splice(i, 1); } }
+    for (let i = this.effects.length - 1; i >= 0; i--) { const e = this.effects[i]; e.t += dt; this.cur = e.p; this.curEl = e.a && e.a.el; if (!e.dead) { e.update(dt); if (this.flat) flatten(e); } this.curEl = null; if (e.dead || e.t > e.life) { e.dead = true; if (e.finish) e.finish(); this.fx.detach(e); this.effects.splice(i, 1); } }
     this.cur = null; this.stepBlocks(dt);
     if (this.host) this.hostStep(dt);
     if (this.mode) this.mode.tick(dt); stepPowers(this, dt);
-    this.phys.step();
-    for (const p of this.players) p.post(dt);
+    this.phys.step(this.queue, this.hooks);
+    for (const p of this.players) { p.post(dt); if (this.flat && !p.rag) hold(p); }
   }
   hostStep(dt) {
     for (const q of this.players) {
@@ -273,5 +274,5 @@ export class World {
   }
   /** On long downhill tracks a fall ends as soon as you are far below the road. */
   fallen(q) { const C = this.map.checks, i = Math.max(0, (q.cp || 0) - 1); return q.pos.y < Math.min(C[i].y, C[Math.min(C.length - 1, i + 2)].y) - this.map.deep; }
-  free() { for (const e of this.effects) this.fx.detach(e); this.effects = []; this.phys.free(); }
+  free() { for (const e of this.effects) this.fx.detach(e); this.effects = []; this.phys.free(); if (this.queue) this.queue.free(); }
 }

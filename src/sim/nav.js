@@ -9,7 +9,7 @@ export function jumpReach(dh) { // horizontal metres coverable when landing dh h
 }
 export class Nav {
   /** later: build a little at a time with work(ms), for maps too big to do in one go. */
-  constructor(world, bounds, later) { this.w = world; this.nodes = []; this.cells = new Map(); this.b = bounds; this.job = this.build(bounds); this.ready = false; if (!later) this.work(1e9); }
+  constructor(world, bounds, later) { this.w = world; this.solid = (c) => { const o = world.owner.get(c.handle); return !!(o && o.block && o.block.role !== 'plat'); }; /* 2D planks never block the way up */ this.nodes = []; this.cells = new Map(); this.b = bounds; this.job = this.build(bounds); this.ready = false; if (!later) this.work(1e9); }
   work(ms) { if (this.ready) return true; const end = performance.now() + ms; do { const s = this.job.next(); if (s.done) { this.ready = true; this.job = null; break; } this.part = s.value; } while (performance.now() < end); return this.ready; }
   * build(bounds) {
     const world = this.w;
@@ -24,7 +24,7 @@ export class Nav {
       for (const [y, block] of hits) {
         if (lastY - y < 0.3) continue;
         up.origin = { x: x + 0.02, y: y + 0.12, z: z + 0.02 };
-        const h = world.phys.castRay(up, 1.65, true, undefined, undefined, undefined, undefined, (c) => { const o = world.owner.get(c.handle); return !!(o && o.block); });
+        const h = world.phys.castRay(up, 1.65, true, undefined, undefined, undefined, undefined, this.solid);
         lastY = y; if (h || block.noNav) continue;
         const n = { i: this.nodes.length, x, y, z, block, e: [] }; this.nodes.push(n); list.push(n.i);
       }
@@ -36,7 +36,7 @@ export class Nav {
   clear(a, b, h) { // is the air between two points free of blocks?
     const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, d = Math.hypot(dx, dy, dz) || 1e-6;
     const r = new this.w.R.Ray({ x: a.x, y: a.y + h, z: a.z }, { x: dx / d, y: dy / d, z: dz / d });
-    return !this.w.phys.castRay(r, d, true, undefined, undefined, undefined, undefined, (c) => { const o = this.w.owner.get(c.handle); return !!(o && o.block); });
+    return !this.w.phys.castRay(r, d, true, undefined, undefined, undefined, undefined, this.solid);
   }
   * link() {
     const D4 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
@@ -51,9 +51,10 @@ export class Nav {
           const m = this.nodes[j], dh = m.y - n.y, diag = dx && dz;
           if (Math.abs(dh) <= STEP) { if (diag) { const p = this.at(n.x + dx, n.z), q = this.at(n.x, n.z + dz); const near = (L) => L && L.some((k) => Math.abs(this.nodes[k].y - n.y) <= STEP); if (!near(p) || !near(q)) continue; } if (!this.clear(n, m, 0.75)) continue; n.e.push([j, Math.hypot(dx, dz) + Math.abs(dh), 0]); ok = true; }
         }
-        if (!ok && !(dx && dz)) open++;
+        if (!ok && !(dx && dz) && !(dz && this.w.flat)) open++;
       }
-      if (!open) continue; n.edge = 1;
+      if (this.w.flat && n.block.role === 'plat') { let k = -1; for (const j of this.at(n.x, n.z)) { const y = this.nodes[j].y; if (y < n.y - 0.6 && y > n.y - 7 && (k < 0 || y > this.nodes[k].y)) k = j; } if (k >= 0) n.e.push([k, 1.4 + (n.y - this.nodes[k].y) * 0.15, 3]); } // drop through the planks
+      if (!open && !this.w.flat) continue; if (open) n.edge = 1;
       let made = 0;
       for (const [dx, dz, d] of ring) {
         if (made > 14) break;
@@ -61,7 +62,7 @@ export class Nav {
         for (const j of l) {
           const m = this.nodes[j], dh = m.y - n.y;
           if (n.e.some((q) => q[0] === j)) continue;
-          if (dh > 1.75 || dh < -7) continue;
+          if (dh > 1.75 || dh < -7 || !open && dh <= STEP) continue;
           if (d < 2.3 && Math.abs(dh) <= STEP && d < 1.5) continue;
           if (d > jumpReach(dh)) continue;
           if (dh < -0.6 && d < 3) { if (!this.clear({ x: n.x, y: n.y, z: n.z }, { x: m.x, y: n.y, z: m.z }, 0.8)) continue; n.e.push([j, d + 0.6 - dh * 0.15, 2]); made++; continue; }

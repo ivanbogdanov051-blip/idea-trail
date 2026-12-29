@@ -1,5 +1,5 @@
-// Compares the original one-file game with the IU Arena files, screen by screen and mode by mode, on a computer and a phone.
-// The original is taken from git exactly as it was published before the Arena version existed; ORIG=<commit> picks another, ORIG=here the present index.html.
+// Compares the website game with the IU Arena files, screen by screen and mode by mode, on a computer and a phone.
+// The website game is the present index.html. ORIG=<commit> takes it from git instead: ORIG=8e0b774 is the last one from before the Arena version (it has no 2D games).
 // OUT=dir saves the pictures in pairs. MODES="fight race" looks at some modes only.
 import { createServer } from 'node:http'; import { readFileSync, mkdirSync } from 'node:fs'; import { execFileSync } from 'node:child_process'; import { join } from 'node:path';
 import { DIR, launch, ok, done, SIZES } from './stand.mjs'; import { MODES } from '../../src/sim/modes.js';
@@ -42,9 +42,9 @@ async function checkParity(original, arena) {
 }
 // ───────────────────────────────────────────────────────────────────
 
-const REF = process.env.ORIG || '8e0b774', old = REF === 'here' ? readFileSync('index.html') : execFileSync('git', ['show', `${REF}:index.html`], { maxBuffer: 1 << 26 }), OUT = process.env.OUT; if (OUT) mkdirSync(OUT, { recursive: true });
+const REF = process.env.ORIG || 'here', old = REF === 'here' ? readFileSync('index.html') : execFileSync('git', ['show', `${REF}:index.html`], { maxBuffer: 1 << 26 }), OUT = process.env.OUT; if (OUT) mkdirSync(OUT, { recursive: true });
 const MIME = { html: 'text/html; charset=utf-8', css: 'text/css', js: 'text/javascript', woff2: 'font/woff2' }, srv = createServer((q, r) => { const p = new URL(q.url, 'http://x').pathname; try { const d = p.startsWith('/original/') ? old : p.startsWith('/arena/') && !p.includes('..') ? readFileSync(join(DIR, p.slice(7) || 'index.html')) : null; if (!d) throw 0; r.setHeader('content-type', MIME[(p.split('.')[1] || 'html')] || 'text/html'); r.end(d); } catch { r.statusCode = 404; r.end(); } }).listen(0, '127.0.0.1'); await new Promise((r) => srv.once('listening', r)); const base = `http://127.0.0.1:${srv.address().port}`;
-const b = await launch(), only = (process.env.MODES || '').split(' ').filter(Boolean), list = Object.keys(MODES).filter((m) => !only.length || only.includes(m)), sizes = (process.env.SIZE || 'pc phone').split(' ');
+const b = await launch(), only = (process.env.MODES || '').split(' ').filter(Boolean), list = Object.keys(MODES).filter((m) => (REF === 'here' || !MODES[m].flat) && (!only.length || only.includes(m))), sizes = (process.env.SIZE || 'pc phone').split(' ');
 
 /** Everything about a match that must be the same for the same mode: graphics settings, people, hud, on-screen buttons and where they are. */
 const facts = () => { const g = app.game, w = g.w, r = app.stage.r, box = (e) => { const q = e.getBoundingClientRect(); return [q.x, q.y, q.width, q.height].map(Math.round).join(); }; return { mode: g.prev.at(-1) || 'ffa', title: document.title, tier: app.o.tier, shadow: r.shadowMap.enabled, tone: r.toneMapping, canvas: box(r.domElement), sharp: +(r.getPixelRatio() / app.stage.res).toFixed(2) /* without the automatic part, which follows how busy the computer is */, people: w.players.length, teams: g.prev.at(-1) === 'infect' ? 'frost spreads by touch, so it differs from match to match' : w.players.map((p) => p.team).sort().join(), /* which sky, which mystery powers and who starts as frost is drawn by lot */ abilities: ['chaos', 'mystery'].includes(g.prev.at(-1)) ? w.players[g.my].specs.length : w.players[g.my].specs.map((s) => s.name).join(), hud: [...document.querySelectorAll('#hud > *')].filter((e) => e.checkVisibility()).map((e) => e.className.split(' ')[0]).filter((c) => !/ko|say|note|pop|hint/.test(c)).sort().join(), touch: [...document.querySelectorAll('#touch button')].map((e) => (e.getAttribute('aria-label') || e.textContent) + box(e)).map((t) => (['chaos', 'mystery'].includes(g.prev.at(-1)) ? t.replace(/^\D+/, '') : t)).join(' '), models: app.stage.chars.length }; };
@@ -61,7 +61,7 @@ for (const size of sizes) {
   const at = (f, ms = 60000) => both((p) => p.waitForFunction(f, null, { timeout: ms, polling: 100 }));
   await load(); await scene('menu', 1200); await go('text=How to play'); await scene('how to play'); await go('text=Got it'); await go('.menu button:has-text("Settings")'); await scene('settings'); await go('text=Done'); await go('text=Change your look'); await scene('look', 1500); await go('text=Done');
   for (const s of ['Find a lobby', 'Free for all', 'Duel']) { await go(`.sign:has-text("${s}")`); await scene('searching ' + s, 30); await both((p) => p.evaluate(() => app.leave())); }
-  await go('.sign:has-text("Play with bots")'); await scene('bots');
+  await go('.sign:has-text("Play with bots")'); await scene('bots'); if (REF === 'here') { await go('text=Back'); await go('.sign:has-text("2D platformer")'); await scene('2D platformer'); await go('text=Find players online'); await scene('searching 2D', 30); await both((p) => p.evaluate(() => app.leave())); }
   for (const m of list) {
     await load(`?quick=0.35&mode=${m}`); await both((p) => p.evaluate(() => { app.o.tier = 1; app.save(); app.apply(); })); /* the same graphics for both: Medium */ await go('.sign:has-text("Play with bots")'); await go('text=Normal');
     if (m !== 'ffa') { await both((p) => p.waitForSelector('#idea')); await both((p) => p.fill('#idea', 'fire sword swipe dash')); if (m === list[0]) { await scene('forge', 600); await go('text=Preview'); await scene('preview', 2500); await go('text=Back to editing'); } await go('text=Lock it in'); }

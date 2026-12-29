@@ -3,7 +3,7 @@
 import { Peer } from 'peerjs';
 import { color } from '../colors.js';
 import { cleanStyle } from '../style.js';
-const PRE = 'midnightforge-v1-', SLOTS = 10; export const CAP = { quad: 4, duo: 2, ffa: 10 };
+const PRE = 'midnightforge-v1-', SLOTS = 10; export const CAP = { quad: 4, duo: 2, ffa: 10, flat: 4 };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const opts = {}; export const setPeerOptions = (o) => Object.assign(opts, o);
 export class Net {

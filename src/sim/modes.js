@@ -10,8 +10,9 @@ import { RACE_MAPS2 } from './race-maps2.js';
 import { RACES2, raceRules2 } from './race-modes2.js';
 import { giant } from './giant.js';
 import { OPEN_MODE, openRules } from './open-mode.js';
+import { FLAT_MAPS, FLAT_MODES, flatRules } from './flat.js';
 import { forge } from '../forge/forge.js';
-const MAPS = { ...BASE, ...MORE_MAPS, ...RACE_MAPS, ...RACE_MAPS2, wilds: giant };
+const MAPS = { ...BASE, ...MORE_MAPS, ...RACE_MAPS, ...RACE_MAPS2, ...FLAT_MAPS, wilds: giant };
 
 export const MODES = {
   fight: { name: 'Fight', grade: 'black', map: 'market', time: 120, team: false, goal: 'Last one standing. Everyone has 3 lives.', tip: 'Weapons, blasts and knockback all work well. Ice water is one step past the edge.' },
@@ -26,10 +27,10 @@ export const MODES = {
   bomb: { name: 'Hot rocket', grade: 'black', map: 'rooftops', time: 120, team: false, goal: 'Touch someone to pass the lit rocket before it blows.', tip: 'Dashes and pulls pass it on. Walls and blinks keep it off you.' },
   ball: { name: 'Snowball football', grade: 'green', map: 'stadium', time: 120, team: true, goal: 'Knock the giant snowball into the far goal. First to 3.', tip: 'Anything with knockback kicks the ball: blasts, hammers, cars.' },
   tide: { name: 'Rising tide', grade: 'black', map: 'spire', time: 130, team: false, course: true, goal: 'The sea is rising. First to the top, or last one dry. Three lives.', tip: 'Climb fast. Breaking steps below you slows the others.' },
-  ...MORE, ...RACES, ...RACES2, ...OPEN_MODE,
+  ...MORE, ...RACES, ...RACES2, ...FLAT_MODES, ...OPEN_MODE,
 }; for (const k of ['fight', 'sumo', 'melt', 'tide']) MODES[k].lives = 1; // knocked out for good once your lives run out
-export const MODE_IDS = Object.keys(MODES).filter((k) => !MODES[k].open); // the open world is not a round
-export const pickModes = (n, prev, r = Math.random) => { const ok = MODE_IDS.filter((k) => (MODES[k].min || 2) <= n && !prev.slice(-5).includes(k) && !(MODES[k].course && prev.length && MODES[prev.at(-1)].course)); return ok[Math.floor(r() * ok.length)]; };
+export const MODE_IDS = Object.keys(MODES).filter((k) => !MODES[k].open && !MODES[k].flat), FLAT_IDS = Object.keys(FLAT_MODES); // the open world is not a round, and the 2D platformer has its own matches
+export const pickModes = (n, prev, r = Math.random, flat) => { const ok = (flat ? FLAT_IDS : MODE_IDS).filter((k) => (MODES[k].min || 2) <= n && !prev.slice(-5).includes(k) && !(MODES[k].course && prev.length && MODES[prev.at(-1)].course)); return ok[Math.floor(r() * ok.length)]; };
 
 class Mode {
   constructor(id) { this.id = id; Object.assign(this, MODES[id]); this.limit = this.time; this.s = {}; this.over = null; this.ev = []; }
@@ -78,6 +79,7 @@ const RULES = {
 Object.assign(RULES, moreRules(Mode, elim)); RULES.bridge = { ...RULES.parkour, dmgScale: 0.5, kbScale: 0.8, rules() { for (const p of this.w.players) if (p.cp >= this.w.map.checks.length) return this.win([p.id], 'Reached the last island'); } };
 Object.assign(RULES, raceRules(Mode, elim, RULES.parkour)); Object.assign(RULES, openRules()); Object.assign(RULES, raceRules2(Mode, RULES.parkour, RULES.prix));
 RULES.race = { ...RULES.parkour, rules() { for (const p of this.w.players) if (p.cp >= this.w.map.checks.length) return this.win([p.id], 'Crossed the line'); } };
+for (const k in FLAT_MODES) RULES[k] = { ...RULES[FLAT_MODES[k].like], ...flatRules[k] };
 export function makeMode(id) { const m = new Mode(id); const { ...r } = RULES[id]; for (const k in r) m[k] = r[k]; return m; }
 /** Free play against a dummy while designing an ability. */
 export function forgeMode() { const m = new Mode('fight'); return Object.assign(m, { id: 'forge', course: false, always() { const w = this.w; for (const q of w.players) if (q.respawnAt && w.time > q.respawnAt) { q.respawnAt = 0; w.respawn(q, V(q.home.x, q.home.y, q.home.z), q.home.yaw); } }, onKO(q) { this.back(q, 1.4); }, rules() {}, timeUp() {}, goalFor: () => ({}) }); }
