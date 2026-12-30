@@ -20,6 +20,9 @@ export const save = (o) => {
 export const loadLang = () => { try { return (iu() ? iu().storage.getItem('language.v1') : memory.get('language.v1')) || ''; } catch { return ''; } };
 export const saveLang = (c) => { const s = iu() ? iu().storage : { setItem: (k, v) => memory.set(k, v), removeItem: (k) => memory.delete(k) }; try { c === 'auto' ? s.removeItem('language.v1') : s.setItem('language.v1', c); } catch {} };
 
+/** Inside Arena the game never looks at the address of the page, so there are no settings to begin with. */
+export const options = () => new URLSearchParams();
+
 // ───── running while hidden: a plain timer, helped along by every message that comes in from the other players ─────
 let beat = null; export const background = (f) => { beat = f; setInterval(f, 33); };
 export const pulse = () => { if (document.hidden && beat) beat(); };

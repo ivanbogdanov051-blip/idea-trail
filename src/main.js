@@ -18,11 +18,11 @@ import { isStarter } from './forge/starters.js';
 import * as platform from './platform.js';
 import { startLang, setLang, choice, tr } from './i18n/index.js';
 document.querySelector('#boot b').textContent = 'Midnight Forge'; document.querySelector('#boot span').textContent = 'Loading the mountain'; startLang(platform.loadLang());
-const $ = (i) => document.getElementById(i), Q = new URLSearchParams(location.search), num = (v, a, b, d) => (Number.isFinite(v) ? Math.min(b, Math.max(a, v)) : d);
+const $ = (i) => document.getElementById(i), Q = platform.options(), num = (v, a, b, d) => (Number.isFinite(v) ? Math.min(b, Math.max(a, v)) : d);
 const o = { name: 'Player', look: fresh([]), starter: 'dash', tier: -1, vol: 0.8, mus: 0.45, sens: 1, shake: true, inv: false }; Object.assign(o, platform.load() || {}); o.name = platform.ownName() ?? platform.safeName(o.name); o.starter = isStarter(o.starter) ? o.starter : 'dash'; o.tier = Math.round(num(o.tier, -1, 2, -1)); o.vol = num(o.vol, 0, 1, 0.8); o.mus = num(o.mus, 0, 1, 0.45); o.sens = num(o.sens, 0.1, 5, 1); o.look = color(o.look); o.sty = o.plain ? cleanStyle(o.sty) : cleanStyle(''); o.plain = 1; // everyone starts as the plain block person; outfits that were handed out at random before are taken off once
 const audio = new Audio();
 class App {
-  o = o; keep = []; later = []; audio = audio; yard = null; demo = null; game = null;
+  o = o; options = Q; keep = []; later = []; audio = audio; yard = null; demo = null; game = null;
   /** auto, ru, en, ar or es. Shows at once, also in the middle of a match. */
   language(c) { setLang(c); platform.saveLang(choice()); setTimeout(() => this.stage && this.shift(), 0); }
   async boot() {

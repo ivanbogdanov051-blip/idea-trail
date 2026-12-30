@@ -21,7 +21,7 @@ The 2D platformer lives in `src/sim/flat.js` (maps, games, moves); `world.flat` 
 
 1. Read https://iuarena.org/students/studio/guide/v1/ru.md again (no login needed) and compare its version with the last one checked: `IU Arena · v1 · 4e809952f68f6c21`.
 2. `npm run build` writes both builds. A push alone builds nothing, so without this step the old game stays in both places.
-3. `npm test`, then `npm run test:arena`.
+3. `npm test`, then `npm run test:arena`. (`npm run release` does steps 2 and 3 in one go. It does not push.)
 4. Commit `src/`, `index.html` and `arena/` together. `git fetch origin`, then `git push origin HEAD:refs/heads/main`. Never force.
 5. `git rev-parse HEAD` must equal `git ls-remote origin refs/heads/main`.
 
@@ -30,6 +30,7 @@ GitHub Pages shows the new website a minute or two after the push. IU Arena read
 ## Rules for the Arena build
 
 - No fetch, WebSocket, WebRTC, workers, iframes, eval, browser storage, outside addresses or `url(` in the script. `npm run test:arena` checks this. Remove the cause, never rename a call to hide it.
+- The Arena script never looks at the page address and never reloads: a new match resets the state inside the game. Test settings (`?mode=`, `?quick=`) come from `platform.options()` and work only on the website; tests set them with `app.options.set(...)`. `build.mjs` also cuts four unused lines out of the libraries, each with its reason, and stops if a library update changes them.
 - Strangers see only the nicknames IU gives, or names from the list. Nicknames are shown as text, never used as a key or as HTML. Text that players type never reaches another screen: only names made of known words do.
 - Children play it: no insults, gambling, alcohol, drugs or realistic cruelty in words, ideas and pictures.
 - Players decide the results among themselves (the host runs the match). There are no coins, records or prizes. If any are added they need a server rule from IU.

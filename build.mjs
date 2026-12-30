@@ -8,7 +8,7 @@ import { resolve } from 'node:path';
 // Browsers that can run this game all read woff2, so the older woff copies are left out.
 const fonts = { name: 'woff2-only', setup(b) { b.onLoad({ filter: /@fontsource.*\.css$/ }, (a) => ({ contents: readFileSync(a.path, 'utf8').replace(/,\s*url\([^)]*\.woff\)\s*format\(['"]woff['"]\)/g, ''), loader: 'css' })); } };
 
-// Only three things differ inside IU Arena: saving, the network link, and a download path in the physics loader the game never uses.
+// Inside IU Arena these things differ: saving, the network link, and a few lines of the two libraries that the game never needs (see below).
 const SWAP = { 'src/platform.js': 'src/platform-iu.js', 'src/net/net.js': 'src/net/net-iu.js' };
 const cut = (t, from, to) => { const n = t.split(from).length - 1; if (n !== 1) throw new Error(`The physics library changed: expected this once, found ${n}: ${from.slice(0, 60)}`); return t.replace(from, () => to); };
 const arena = { name: 'iu-arena', setup(b) {
@@ -16,9 +16,14 @@ const arena = { name: 'iu-arena', setup(b) {
   b.onLoad({ filter: /rapier3d-compat[\\/]dist[\\/]rapier\.mjs$/ }, (a) => {
     // the engine is built in as bytes; loading it from an address, and everything that serves only that, is taken out
     let t = readFileSync(a.path, 'utf8'); t = cut(t, '("string"==typeof A||"function"==typeof Request&&A instanceof Request||"function"==typeof URL&&A instanceof URL)&&(A=fetch(A));', '');
+    t = cut(t, ',void 0===A&&(A=new URL("rapier_wasm3d_bg.wasm","<deleted>"));', ';');
     const s = t.indexOf('if("function"==typeof Response&&A instanceof Response){if(!A.ok)throw new Error(`failed to fetch Wasm'), mark = 'return await WebAssembly.instantiate(g,I)}', e = t.indexOf(mark, s);
     if (s < 0 || e < 0 || e - s > 1500) throw new Error('The physics library changed: its loader looks different'); return { contents: t.slice(0, s) + t.slice(e + mark.length), loader: 'js' };
   });
+  // Two lines of the 3D library that do nothing for the game, but read like a move to another page and like a web address:
+  // a shader with a single output always writes to place 0, and in an HTML page createElement makes the very same element.
+  b.onLoad({ filter: /three[\\/]build[\\/]three\.module\.js$/ }, (a) => ({ contents: cut(readFileSync(a.path, 'utf8'), "'layout(location = 0) out highp vec4 pc_fragColor;'", "'out highp vec4 pc_fragColor;'"), loader: 'js' }));
+  b.onLoad({ filter: /three[\\/]build[\\/]three\.core\.js$/ }, (a) => ({ contents: cut(readFileSync(a.path, 'utf8'), "document.createElementNS( 'http://www.w3.org/1999/xhtml', name )", 'document.createElement( name )'), loader: 'js' }));
 } };
 
 const script = async (entry, dev, plugins = []) => (await build({ entryPoints: [entry], bundle: true, minify: !dev, format: 'iife', write: false, target: 'es2022', legalComments: 'none', logLevel: 'warning', plugins })).outputFiles[0].text.replace(/<\/script/gi, '<\\/script');

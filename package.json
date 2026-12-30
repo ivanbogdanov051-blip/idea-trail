@@ -6,7 +6,8 @@
   "scripts": {
     "build": "node build.mjs",
     "test": "node tests/run-all.mjs",
-    "test:arena": "node tests/arena/run.mjs"
+    "test:arena": "node tests/arena/run.mjs",
+    "release": "npm run build && npm test && npm run test:arena"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",
